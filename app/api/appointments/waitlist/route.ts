@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/lib/api-helpers'
 import prisma from '@/lib/prisma'
 import { OPEN_WAITLIST_STATUSES } from '@/lib/services/smart-scheduler'
+import { findDentist, NOT_A_DENTIST } from '@/lib/clinicians'
 
 // GET /api/appointments/waitlist — List waitlist entries
 export async function GET(req: NextRequest) {
@@ -139,6 +140,13 @@ export async function POST(req: NextRequest) {
     })
     if (!patient) {
       return NextResponse.json({ error: 'Patient not found' }, { status: 404 })
+    }
+
+    // The dentist the patient is waiting for, if they named one. The column
+    // has no relation behind it, so any id — another clinic's staff, the
+    // receptionist — was stored and then matched against nobody's slots.
+    if (doctorId && (typeof doctorId !== 'string' || !(await findDentist(hospitalId, doctorId)))) {
+      return NextResponse.json({ error: NOT_A_DENTIST }, { status: 400 })
     }
 
     // Check if patient already has active waitlist entry

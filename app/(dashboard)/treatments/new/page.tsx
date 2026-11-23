@@ -32,7 +32,6 @@ import { BackLink, useTrail } from '@/components/ui/trail'
 import { formatCurrency } from '@/lib/i18n/format'
 import { formatTeeth, parseTeeth } from '@/lib/teeth'
 import { readJson, toastError } from '@/lib/toast-utils'
-import { VoiceInput } from '@/components/clinical/voice-input'
 
 interface Patient {
   id: string
@@ -554,22 +553,12 @@ export default function NewTreatmentPage() {
             </div>
 
             <div className="space-y-2 md:col-span-2">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="procedureNotes">Procedure notes</Label>
-                <VoiceInput
-                  onTranscript={(text) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      procedureNotes: prev.procedureNotes ? prev.procedureNotes + ' ' + text : text,
-                    }))
-                  }
-                />
-              </div>
+              <Label htmlFor="procedureNotes">Procedure notes</Label>
               <Textarea
                 id="procedureNotes"
                 value={formData.procedureNotes}
                 onChange={(e) => setFormData({ ...formData, procedureNotes: e.target.value })}
-                placeholder="Details of the procedure performed… (use the mic to dictate)"
+                placeholder="Details of the procedure performed…"
                 rows={3}
               />
             </div>

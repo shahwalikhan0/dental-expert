@@ -1,15 +1,8 @@
 'use client'
 
-import { useState, useEffect } from 'react'
-import { Input } from '@/components/ui/input'
+import { useState, useEffect, useRef } from 'react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { ReportPeriod } from '@/components/ui/report-period'
 import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ClickableRow, GridBody, GridPagination, usePagedRows } from '@/components/ui/data-grid'
@@ -25,7 +18,7 @@ import {
   Banknote,
   FileText,
 } from 'lucide-react'
-import { dateRangePresets, formatCurrency } from '@/lib/billing-utils'
+import { formatCurrency } from '@/lib/billing-utils'
 import { AGEING_BUCKETS, type AgeingBucketKey } from '@/lib/ageing'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { BLANK, displayDate } from '@/lib/dates'
@@ -91,6 +84,9 @@ export default function FinancialReportsPage() {
   const [datePreset, setDatePreset] = useState('this_month')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  // The days the last report covered, as the server worked them out on the
+  // clinic's calendar — what the date fields show while a preset is chosen.
+  const [range, setRange] = useState({ from: '', to: '' })
   const [activeTab, setActiveTab] = useState('outstanding')
 
   // Report data
@@ -123,7 +119,15 @@ export default function FinancialReportsPage() {
     totals: { totalCollection: number; totalPayments: number }
   } | null>(null)
 
+  /**
+   * Which request is the current one. Switching tab or period while a report
+   * is on its way must not let the older answer land last — it would fill the
+   * date fields with the old period's days.
+   */
+  const latestRequest = useRef(0)
+
   const fetchReport = async (type: string) => {
+    const requestId = ++latestRequest.current
     try {
       setLoading(true)
       setFailed(false)
@@ -139,6 +143,8 @@ export default function FinancialReportsPage() {
       const response = await fetch(`/api/billing/reports?${params}`)
       if (!response.ok) throw new Error('Failed to fetch report')
       const data = await response.json()
+      if (requestId !== latestRequest.current) return
+      if (data.range) setRange(data.range)
 
       switch (type) {
         case 'outstanding':
@@ -156,9 +162,9 @@ export default function FinancialReportsPage() {
       }
     } catch (error) {
       console.error(`Error fetching ${type} report:`, error)
-      setFailed(true)
+      if (requestId === latestRequest.current) setFailed(true)
     } finally {
-      setLoading(false)
+      if (requestId === latestRequest.current) setLoading(false)
     }
   }
 
@@ -240,43 +246,23 @@ export default function FinancialReportsPage() {
         description="View detailed financial analytics and reports"
         actions={
           <>
-            <Select
-              value={datePreset}
-              onValueChange={(v) => {
+            <ReportPeriod
+              preset={datePreset}
+              from={dateFrom || range.from}
+              to={dateTo || range.to}
+              onPresetChange={(v) => {
                 setDatePreset(v)
-                setDateFrom('')
-                setDateTo('')
+                // "Custom range" starts from the days on screen; a preset is
+                // left to the server to work out.
+                setDateFrom(v === 'custom' ? dateFrom || range.from : '')
+                setDateTo(v === 'custom' ? dateTo || range.to : '')
               }}
-            >
-              <SelectTrigger className="w-[160px]" aria-label="Period">
-                <SelectValue placeholder="Select period" />
-              </SelectTrigger>
-              <SelectContent>
-                {dateRangePresets.map((preset) => (
-                  <SelectItem key={preset.value} value={preset.value}>
-                    {preset.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {datePreset === 'custom' && (
-              <>
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  aria-label="From"
-                  className="w-[140px]"
-                />
-                <Input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  aria-label="To"
-                  className="w-[140px]"
-                />
-              </>
-            )}
+              onRangeChange={(start, end) => {
+                setDatePreset('custom')
+                setDateFrom(start)
+                setDateTo(end)
+              }}
+            />
             <ExportMenu filename={`billing-${activeTab}`} getData={exportRows} />
           </>
         }

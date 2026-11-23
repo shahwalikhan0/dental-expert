@@ -206,6 +206,9 @@ export function PlanEstimatePrint({
             { label: 'Dentist signature' },
             { label: 'Date' },
           ]}
+          // The patient still signs to accept; it is the clinic's line that
+          // the printout stands in for.
+          note="This is a computer-generated document and does not require the clinic's signature."
         />
         {/* Inside the kept block, so it cannot fall onto a sheet of its own. */}
         <PrintedOn />

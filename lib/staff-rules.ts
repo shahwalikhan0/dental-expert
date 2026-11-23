@@ -120,6 +120,61 @@ export function parseJoiningDate(
 }
 
 // ────────────────────────────────────────────────────────────────────────────
+// Accounts that stay on
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Is this account one of the clinic's administrators?
+ *
+ * The role, or the account the clinic signed up with (`isHospitalAdmin`),
+ * whatever role that account has since been given.
+ */
+export function isAdministratorAccount(user: {
+  role?: string | null
+  isHospitalAdmin?: boolean | null
+}): boolean {
+  return user.role === 'ADMIN' || user.isHospitalAdmin === true
+}
+
+/**
+ * Why this account may not be switched off, or have its role changed, or null.
+ *
+ * The owner, 23 November 2026: nobody deactivates their own account, and
+ * nobody deactivates an administrator — not even another administrator. This
+ * holds whatever the caller's permissions; `staffChangeRefusal` in
+ * lib/rbac.ts is the separate question of who may touch an account at all.
+ *
+ * Role changes are covered so they cannot be the way round it: nobody changes
+ * their own role (a second, clinical role is still theirs to add), the
+ * account the clinic signed up with stays an administrator, and the last
+ * active administrator is not demoted. `otherActiveAdmins` is that count,
+ * leaving this account out; it is only read when an administrator is demoted.
+ */
+export function accountLockRefusal(
+  actorUserId: string | null | undefined,
+  target: { userId: string; role?: string | null; isHospitalAdmin?: boolean | null },
+  change: { deactivates?: boolean; newRole?: string | null; otherActiveAdmins?: number }
+): string | null {
+  const self = !!actorUserId && actorUserId === target.userId
+  if (change.deactivates) {
+    if (self) return 'You cannot deactivate your own account'
+    if (isAdministratorAccount(target)) return 'An administrator’s account cannot be deactivated'
+  }
+  if (change.newRole && change.newRole !== target.role) {
+    if (self) return 'You cannot change your own role'
+    if (isAdministratorAccount(target) && change.newRole !== 'ADMIN') {
+      if (target.isHospitalAdmin) {
+        return 'The account the clinic was set up with stays an administrator'
+      }
+      if (change.otherActiveAdmins === 0) {
+        return 'This is the clinic’s only active administrator. Make somebody else an administrator first.'
+      }
+    }
+  }
+  return null
+}
+
+// ────────────────────────────────────────────────────────────────────────────
 // Audit
 // ────────────────────────────────────────────────────────────────────────────
 

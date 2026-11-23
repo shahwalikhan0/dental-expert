@@ -181,37 +181,72 @@ export function rangeLabel(from: string, to: string): string {
  *
  * The clinic's rule: every second late arrival in a period is counted as a
  * day absent. Applied to the whole range being looked at — a month's report
- * counts the month's lates, a year's counts the year's — with any odd late
- * left over carried by nobody.
+ * counts the month's lates, a year's counts the year's.
  */
 export const LATES_PER_ABSENCE = 2
+
+/** The rule as a manager reads it under a figure: "2 lates = 1 absent". */
+export const LATE_RULE_NOTE = `${LATES_PER_ABSENCE} lates = 1 absent`
 
 /** The absences a number of lates amounts to: two lates, one absence; three, still one. */
 export function absencesFromLates(late: number): number {
   return Math.floor(late / LATES_PER_ABSENCE)
 }
 
-/** Totals over a range, per person. */
-export interface AttendanceSummary {
+/** Days as they were saved in the register, before the lateness rule. */
+export interface MarkedDays {
   present: number
-  absent: number
-  /** In, but not on time. */
   late: number
-  /** Absences charged for lateness — see `LATES_PER_ABSENCE`. */
+  absent: number
+}
+
+/**
+ * A period's marks as every report shows them, under `LATES_PER_ABSENCE`.
+ *
+ * The one place the rule is applied — the register summary, the report, the
+ * staff performance figures and the files all read it from here. Each pair
+ * of lates becomes one absence and is no longer counted as late; the pair's
+ * other day was attended, so it counts as present, and the three columns
+ * still add up to the days marked. An odd late stays a late.
+ *
+ *   1 late             → 1 late
+ *   2 lates            → 1 absent, 1 present
+ *   5 lates + 1 absent → 3 absent, 2 present, 1 late
+ *
+ * The saved marks are untouched: a day marked late stays L in the register.
+ */
+export function applyLateRule(marked: MarkedDays): MarkedDays & { lateAbsences: number } {
+  const lateAbsences = absencesFromLates(marked.late)
+  return {
+    present: marked.present + lateAbsences,
+    late: marked.late - lateAbsences * LATES_PER_ABSENCE,
+    absent: marked.absent + lateAbsences,
+    lateAbsences,
+  }
+}
+
+/** Totals over a range, per person, with the lateness rule applied. */
+export interface AttendanceSummary {
+  /** Days counted present: marked present, plus the attended day of each pair of lates. */
+  present: number
+  /** Lates left over once the pairs are counted as absences — 0 or 1. */
+  late: number
+  /** Days counted absent: marked absent, plus one for each pair of lates. */
+  absent: number
+  /** Of `absent`, the days that came from lates. */
   lateAbsences: number
-  /** Days marked absent plus the absences charged for lateness. */
-  totalAbsent: number
+  /** The days as saved, before the rule, so a hint can say where a figure came from. */
+  marked: MarkedDays
   /** Closed days nobody was marked in on. */
   off: number
   /** Working days, up to today, that nobody has saved. */
   unmarked: number
   /**
-   * Days counted as attended ÷ days marked, as a whole percentage — or null
-   * when nothing was marked, which is not the same as 0%.
+   * Days counted as attended (present and late) ÷ days marked, as a whole
+   * percentage — or null when nothing was marked, which is not the same as 0%.
    *
-   * A late day is attended, except that every `LATES_PER_ABSENCE` of them
-   * converts one into an absence. Four lates in a month of twenty days is
-   * therefore eighteen attended, not twenty.
+   * Four lates in a month of twenty marked days is two absences, so eighteen
+   * attended, not twenty.
    */
   rate: number | null
 }
@@ -219,10 +254,10 @@ export interface AttendanceSummary {
 export function emptySummary(): AttendanceSummary {
   return {
     present: 0,
-    absent: 0,
     late: 0,
+    absent: 0,
     lateAbsences: 0,
-    totalAbsent: 0,
+    marked: { present: 0, late: 0, absent: 0 },
     off: 0,
     unmarked: 0,
     rate: null,
@@ -232,19 +267,31 @@ export function emptySummary(): AttendanceSummary {
 /** Fold a person's cells into their totals. Future and pre-joining days count for nothing. */
 export function summarise(cells: RegisterCell[]): AttendanceSummary {
   const totals = emptySummary()
+  const marked = totals.marked
   for (const cell of cells) {
     if (cell.state === 'OFF') totals.off += 1
     else if (cell.state === 'DEFAULT') totals.unmarked += 1
-    else if (cell.state === 'MARKED' && cell.status === 'PRESENT') totals.present += 1
-    else if (cell.state === 'MARKED' && cell.status === 'ABSENT') totals.absent += 1
-    else if (cell.state === 'MARKED' && cell.status === 'LATE') totals.late += 1
+    else if (cell.state === 'MARKED' && cell.status === 'PRESENT') marked.present += 1
+    else if (cell.state === 'MARKED' && cell.status === 'ABSENT') marked.absent += 1
+    else if (cell.state === 'MARKED' && cell.status === 'LATE') marked.late += 1
   }
-  totals.lateAbsences = absencesFromLates(totals.late)
-  totals.totalAbsent = totals.absent + totals.lateAbsences
-  const marked = totals.present + totals.late + totals.absent
-  const attended = marked - totals.totalAbsent
-  totals.rate = marked > 0 ? Math.round((attended / marked) * 100) : null
+  const reported = applyLateRule(marked)
+  totals.present = reported.present
+  totals.late = reported.late
+  totals.absent = reported.absent
+  totals.lateAbsences = reported.lateAbsences
+  const days = marked.present + marked.late + marked.absent
+  totals.rate = days > 0 ? Math.round(((days - totals.absent) / days) * 100) : null
   return totals
+}
+
+/**
+ * Where an absent figure came from, when lates made some of it: "1 marked +
+ * 2 from 5 lates". Undefined when every absence was marked as one.
+ */
+export function absentHint(summary: Pick<AttendanceSummary, 'lateAbsences' | 'marked'>) {
+  if (summary.lateAbsences === 0) return undefined
+  return `${summary.marked.absent} marked + ${summary.lateAbsences} from ${summary.marked.late} lates`
 }
 
 /** What the register prints in a cell that holds no mark. */

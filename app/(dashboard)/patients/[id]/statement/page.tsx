@@ -16,6 +16,7 @@ import { PrintDocument } from '@/components/print/print-document'
 import { PrintButton } from '@/components/print/print-button'
 import { StatementPrint } from '@/components/print/templates/statement-print'
 import { Receipt, Wallet, Scale } from 'lucide-react'
+import { formatPhone } from '@/lib/utils'
 
 /**
  * The statement — one page, addressed to whoever settles the bill.
@@ -166,7 +167,7 @@ export default function PatientStatementPage() {
               <p className="mt-1 text-sm text-muted-foreground">
                 {[clinic.address, clinic.city].filter(Boolean).join(', ')}
                 {clinic.phone && <br />}
-                {clinic.phone}
+                {formatPhone(clinic.phone)}
               </p>
             )}
           </div>
@@ -294,7 +295,7 @@ export default function PatientStatementPage() {
 
         {summary.balance > 0 && clinic?.phone && (
           <p className="mt-6 text-sm text-muted-foreground">
-            To settle this balance or arrange instalments, please call {clinic.phone}.
+            To settle this balance or arrange instalments, please call {formatPhone(clinic.phone)}.
           </p>
         )}
       </div>

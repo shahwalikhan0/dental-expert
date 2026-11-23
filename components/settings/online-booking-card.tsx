@@ -7,18 +7,21 @@ import { FormSection } from '@/components/ui/form-section'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { useOrigin } from '@/hooks/use-origin'
 import { useToast } from '@/hooks/use-toast'
+import { portalLoginPath, portalLoginUrl } from '@/lib/portal/links'
 
 /**
  * Online booking, on the clinic's settings page.
  *
- * It replaces a "Patient Portal" card that offered a login URL at
- * `/portal/login?clinic=<slug>` and described records to view and bills to pay
- * online. No `/portal` page has ever existed in this application, so a clinic
- * that switched it on was invited to copy a 404 onto its own website.
+ * It replaced a "Patient Portal" card that offered a login URL at a time when
+ * no `/portal` page existed. What the switch controls is the booking page, so
+ * that is what this card says, and the link it offers is one you can click.
  *
- * What the switch actually controls is the booking page, so that is what this
- * card says, and the link it offers is one you can click.
+ * The portal has since been built, and its sign-in link is shown here too, in
+ * full (the owner, 23 November 2026). It is not behind the switch: a patient
+ * signs in with a password the desk issued them, whether or not the clinic
+ * takes bookings online.
  *
  * It saves itself rather than joining the page's big Save. The switch and the
  * rules belong together — turning booking on while the notice period failed to
@@ -37,6 +40,8 @@ export function OnlineBookingCard() {
   const { toast } = useToast()
   const [state, setState] = useState<BookingState | null>(null)
   const [saving, setSaving] = useState(false)
+  // Empty until the page is in the browser — see `useOrigin`.
+  const origin = useOrigin()
 
   useEffect(() => {
     fetch('/api/settings/booking')
@@ -50,8 +55,8 @@ export function OnlineBookingCard() {
   const set = <K extends keyof BookingState>(key: K, value: BookingState[K]) =>
     setState((current) => (current ? { ...current, [key]: value } : current))
 
-  const bookingUrl =
-    typeof window !== 'undefined' ? `${window.location.origin}/book/${state.slug}` : ''
+  const bookingUrl = `${origin}/book/${state.slug}`
+  const portalUrl = portalLoginUrl(origin, state.slug)
 
   const save = async () => {
     setSaving(true)
@@ -145,6 +150,44 @@ export function OnlineBookingCard() {
             <p className="text-xs text-muted-foreground">
               Anyone can book from this page. Somebody the clinic does not know arrives as a
               walk-in, for you to register or discard.
+            </p>
+          </div>
+        )}
+
+        {state.slug && (
+          <div className="space-y-2 rounded-xl bg-muted/60 p-4">
+            <p className="text-sm font-semibold">Patient portal sign-in</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 break-all rounded-lg border bg-background p-2 text-xs">
+                {portalUrl}
+              </code>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Copy the patient portal sign-in address"
+                onClick={() => {
+                  navigator.clipboard.writeText(portalUrl)
+                  toast({ title: 'Copied', description: 'Portal sign-in address copied.' })
+                }}
+              >
+                <Copy className="h-3 w-3" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                aria-label="Open the patient portal sign-in page"
+                asChild
+              >
+                <a href={portalLoginPath(state.slug)} target="_blank" rel="noreferrer">
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Patients sign in here to see their own appointments, treatments, prescriptions and
+              bills, with the password given to them from Portal access on their record.
             </p>
           </div>
         )}

@@ -255,21 +255,38 @@ export function PrintNote({ title, children }: { title?: string; children?: Reac
   )
 }
 
-/** Lines to sign on, kept together at the end. */
+/**
+ * What every document with signature lines says under them. The clinic hands
+ * these over straight from the printer, mostly unsigned, and a patient or a
+ * pharmacy should not take a blank line to mean the paper is not valid.
+ */
+export const COMPUTER_GENERATED_NOTE =
+  'This is a computer-generated document and does not require a signature.'
+
+/**
+ * Lines to sign on, kept together at the end, with the computer-generated
+ * note under them. `note` replaces it where someone other than the clinic
+ * still has to sign (the patient accepting an estimate).
+ */
 export function PrintSignatures({
   signatures,
+  note = COMPUTER_GENERATED_NOTE,
 }: {
   signatures: { label: string; name?: string | null }[]
+  note?: string
 }) {
   return (
-    <div className="pd-signatures">
-      {signatures.map((signature) => (
-        <div key={signature.label} className="pd-signature">
-          {signature.name && <strong>{signature.name}</strong>}
-          {signature.label}
-        </div>
-      ))}
-    </div>
+    <>
+      <div className="pd-signatures">
+        {signatures.map((signature) => (
+          <div key={signature.label} className="pd-signature">
+            {signature.name && <strong>{signature.name}</strong>}
+            {signature.label}
+          </div>
+        ))}
+      </div>
+      <p className="pd-signed-note">{note}</p>
+    </>
   )
 }
 

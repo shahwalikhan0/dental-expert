@@ -13,9 +13,9 @@ import { LoadFailed } from '@/components/ui/load-failed'
 import { EmptyState } from '@/components/ui/empty-state'
 import { BackLink, useTrail } from '@/components/ui/trail'
 import { Users, Stethoscope, Banknote, Clock, FileText, IdCard, UserX } from 'lucide-react'
-import { BLANK, isoDay } from '@/lib/dates'
+import { BLANK } from '@/lib/dates'
 import { formatCurrency } from '@/lib/i18n/format'
-import { LATES_PER_ABSENCE } from '@/lib/attendance'
+import { LATE_RULE_NOTE, absentHint } from '@/lib/attendance'
 
 interface PerformanceData {
   staff: {
@@ -56,11 +56,12 @@ interface PerformanceData {
   /** From the attendance register; null when the person is not on it. */
   attendance: {
     userId: string
+    /** With the lateness rule applied — see `applyLateRule` (lib/attendance.ts). */
     present: number
     late: number
     absent: number
-    /** Absences plus those charged for lateness — see LATES_PER_ABSENCE. */
-    totalAbsent: number
+    lateAbsences: number
+    marked: { present: number; late: number; absent: number }
     unmarked: number
     rate: number | null
   } | null
@@ -88,25 +89,20 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
   const [missing, setMissing] = useState(false)
   const trail = useTrail(data ? `${data.staff.name} — performance` : null)
 
-  // Date filters
-  const [startDate, setStartDate] = useState(() => {
-    const date = new Date()
-    date.setDate(1)
-    return isoDay(date)
-  })
-  const [endDate, setEndDate] = useState(() => {
-    return isoDay(new Date())
-  })
+  // The period asked for. Empty until somebody picks one: the server fills in
+  // this month to today on the clinic's calendar — the browser's month was a
+  // day out either side of midnight — and the fields show what it chose.
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
 
   const fetchPerformance = async () => {
     try {
       setLoading(true)
       setFailed(false)
       setMissing(false)
-      const params = new URLSearchParams({
-        startDate,
-        endDate,
-      })
+      const params = new URLSearchParams()
+      if (startDate) params.set('startDate', startDate)
+      if (endDate) params.set('endDate', endDate)
 
       const response = await fetch(`/api/staff/${resolvedParams.id}/performance?${params}`)
       if (response.status === 404) {
@@ -173,6 +169,11 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
     )
   }
 
+  // The period on screen: what was asked for, or the month the server chose.
+  // Changing either end asks for both, so the other end stays where it is.
+  const from = startDate || data.period.start
+  const to = endDate || data.period.end
+
   return (
     <div className="space-y-6" aria-busy={loading || undefined}>
       {/* Whose figures, as a profile like their record's, with the period
@@ -201,9 +202,13 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
             <Input
               id="performance-from"
               type="date"
-              value={startDate}
-              max={endDate}
-              onChange={(e) => setStartDate(e.target.value)}
+              value={from}
+              max={to}
+              onChange={(e) => {
+                if (!e.target.value) return
+                setStartDate(e.target.value)
+                setEndDate(to)
+              }}
               className="w-[160px]"
             />
             <span className="text-sm text-muted-foreground">to</span>
@@ -213,9 +218,13 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
             <Input
               id="performance-to"
               type="date"
-              value={endDate}
-              min={startDate}
-              onChange={(e) => setEndDate(e.target.value)}
+              value={to}
+              min={from}
+              onChange={(e) => {
+                if (!e.target.value) return
+                setStartDate(from)
+                setEndDate(e.target.value)
+              }}
               className="w-[160px]"
             />
           </div>
@@ -346,15 +355,23 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
                     </p>
                   </div>
                   <div className="rounded-xl bg-yellow-50 p-4 text-center dark:bg-yellow-950/30">
-                    <p className="text-sm text-yellow-600 dark:text-yellow-400">Late</p>
+                    <p
+                      className="text-sm text-yellow-600 dark:text-yellow-400"
+                      title={LATE_RULE_NOTE}
+                    >
+                      Late
+                    </p>
                     <p className="text-2xl font-bold tabular-nums text-yellow-700 dark:text-yellow-300">
                       {data.attendance.late}
                     </p>
                   </div>
                   <div className="rounded-xl bg-red-50 p-4 text-center dark:bg-red-950/30">
                     <p className="text-sm text-red-600 dark:text-red-400">Absent</p>
-                    <p className="text-2xl font-bold tabular-nums text-red-700 dark:text-red-300">
-                      {data.attendance.totalAbsent}
+                    <p
+                      className="text-2xl font-bold tabular-nums text-red-700 dark:text-red-300"
+                      title={absentHint(data.attendance)}
+                    >
+                      {data.attendance.absent}
                     </p>
                   </div>
                   <div className="rounded-xl bg-muted p-4 text-center">
@@ -363,11 +380,11 @@ export default function PerformancePage({ params }: { params: Promise<{ id: stri
                   </div>
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Absent includes one day for every {LATES_PER_ABSENCE} lates.{' '}
+                  {LATE_RULE_NOTE}: each pair of lates counts as one absent and one present day, and
+                  a single late stays a late.
+                  {absentHint(data.attendance) && ` Absent: ${absentHint(data.attendance)}.`}{' '}
                   <Link
-                    href={trail.to(
-                      `/attendance/${data.attendance.userId}?start=${startDate}&end=${endDate}`
-                    )}
+                    href={trail.to(`/attendance/${data.attendance.userId}?start=${from}&end=${to}`)}
                     className="underline underline-offset-2 hover:text-foreground"
                   >
                     Open the attendance record

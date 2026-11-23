@@ -1,36 +1,26 @@
 import { prisma } from '@/lib/prisma'
 import { nextInSeries, trailingNumber } from '@/lib/numbering'
-import { expectedTotals, type MethodTotal } from '@/lib/till'
 import { ALL_ROLES, can } from '@/lib/rbac'
 import type { Prisma, PrismaClient } from '@prisma/client'
 
 type Db = PrismaClient | Prisma.TransactionClient
 
 /**
- * Daily closing (FR-015) and the discount/refund controls (FR-013, FR-014).
+ * The discount and refund controls (FR-013, FR-014).
  *
- * All three are the same idea: money leaving or not arriving needs a named
- * person behind it and a reason on the record. Before this module the
- * capabilities (`billing:closing`, `billing:discount`, `billing:refund`) were
- * enforced, but nothing was written down — a discount had no reason, a refund
- * had no authoriser, and a till could not be reconciled at all.
+ * Both are the same idea: money leaving or not arriving needs a named person
+ * behind it and a reason on the record. Before this module the capabilities
+ * (`billing:discount`, `billing:refund`) were enforced, but nothing was
+ * written down — a discount had no reason and a refund had no authoriser.
  */
 
-// The pure arithmetic lives in lib/till.ts so the Till screen can use it too;
-// re-exported here so the routes keep one import for the cashier.
-export {
-  PAYMENT_METHODS,
-  round2,
-  reconcile,
-  totalVariance,
-  type MethodTotal,
-  type CountedLine,
-  type ReconciledLine,
-} from '@/lib/till'
+// The pure money helpers live in lib/money.ts so the screens can use them
+// too; re-exported here so the routes keep one import for the cashier.
+export { PAYMENT_METHODS, round2 } from '@/lib/money'
 
 /**
  * Payment statuses that represent money actually received. A failed or pending
- * payment must not appear in what the till is expected to hold.
+ * payment must not be counted as taken.
  */
 export const SETTLED_PAYMENT_STATUSES = ['COMPLETED', 'PARTIALLY_REFUNDED', 'REFUNDED'] as const
 
@@ -105,105 +95,6 @@ export async function otherDiscountApproverExists(
   return !!other
 }
 
-// ────────────────────────────────────────────────────────────────────────────
-// FR-015 — cashier sessions
-// ────────────────────────────────────────────────────────────────────────────
-
-/**
- * The clinic's open till, if there is one.
- *
- * One open session per clinic: this is a single-site practice with one front
- * desk, and "daily closing" means one reconciliation at the end of the day.
- * Payments attach to whichever session is open when they are taken.
- *
- * With `userId`, a till that person opened is preferred: a payment belongs in
- * the drawer of the person who took it (finding 38). Opening is serialised per
- * clinic now, but tills opened before that may still be open side by side.
- * `db` lets a caller read it inside the transaction that records the payment.
- */
-export async function getOpenSession(
-  hospitalId: string,
-  options: { db?: Db; userId?: string | null } = {}
-) {
-  const db = options.db ?? prisma
-  if (options.userId) {
-    const own = await db.cashierSession.findFirst({
-      where: { hospitalId, status: 'OPEN', openedById: options.userId },
-      orderBy: { openedAt: 'desc' },
-    })
-    if (own) return own
-  }
-  return db.cashierSession.findFirst({
-    where: { hospitalId, status: 'OPEN' },
-    orderBy: { openedAt: 'desc' },
-  })
-}
-
-/**
- * The open till a payment or refund is about to be written into, held for the
- * rest of the transaction.
- *
- * Money is now refused with no till open (finding 38), and a till can be
- * closed from the Till screen while somebody else is mid-payment. Without a
- * lock a payment could read the session as open, the closing could count the
- * drawer and mark it closed, and the payment would then commit into a session
- * whose figures were already stamped — the same orphaned money by a narrower
- * door. `FOR SHARE` lets payments run side by side but makes the closing's
- * `FOR UPDATE` (see `lockSessionForClose`) wait for them; a payment that
- * arrives while a closing holds the row waits, re-reads it as closed, and is
- * refused.
- *
- * Must be called inside a transaction.
- */
-export async function lockOpenSession(
-  db: Prisma.TransactionClient,
-  hospitalId: string,
-  userId?: string | null
-) {
-  await db.$queryRaw`
-    SELECT "id" FROM "CashierSession"
-    WHERE "hospitalId" = ${hospitalId} AND "status" = 'OPEN'
-    FOR SHARE
-  `
-  return getOpenSession(hospitalId, { db, userId })
-}
-
-/**
- * Hold a session against new payments while it is counted down and closed.
- * Waits for any payment already writing into it to commit first.
- */
-export async function lockSessionForClose(
-  db: Prisma.TransactionClient,
-  sessionId: string,
-  hospitalId: string
-): Promise<void> {
-  await db.$queryRaw`
-    SELECT "id" FROM "CashierSession"
-    WHERE "id" = ${sessionId} AND "hospitalId" = ${hospitalId}
-    FOR UPDATE
-  `
-}
-
-/** `CS-YYYYMM-0001`, matching the invoice and payment numbering. */
-export async function generateSessionNo(hospitalId: string, db: Db = prisma): Promise<string> {
-  const now = new Date()
-  const prefix = `CS-${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}-`
-
-  return nextInSeries(db, {
-    hospitalId,
-    prefix,
-    width: 4,
-    currentMax: async () => {
-      const last = await db.cashierSession.findFirst({
-        where: { hospitalId, sessionNo: { startsWith: prefix } },
-        orderBy: { sessionNo: 'desc' },
-        select: { sessionNo: true },
-      })
-      return trailingNumber(last?.sessionNo, 4)
-    },
-  })
-}
-
 /**
  * `REF-YYYYMM-0001`.
  *
@@ -227,42 +118,4 @@ export async function generateRefundNo(hospitalId: string, db: Db = prisma): Pro
       return trailingNumber(last?.refundNo, 4)
     },
   })
-}
-
-/**
- * What each payment method should hold for a session — see `expectedTotals`
- * for the rules.
- *
- * Pass the transaction when the figures are about to be stamped on a closing,
- * so they are read behind the same lock that keeps a payment from landing in
- * the session halfway through (finding 38).
- */
-export async function computeExpectedTotals(
-  session: {
-    id: string
-    openingFloat: Prisma.Decimal | number
-  },
-  db: Db = prisma
-): Promise<MethodTotal[]> {
-  const [payments, refunds] = await Promise.all([
-    db.payment.groupBy({
-      by: ['paymentMethod'],
-      where: {
-        cashierSessionId: session.id,
-        status: { in: [...SETTLED_PAYMENT_STATUSES] as never },
-      },
-      _sum: { amount: true },
-    }),
-    db.refund.groupBy({
-      by: ['refundMethod'],
-      where: { cashierSessionId: session.id },
-      _sum: { amount: true },
-    }),
-  ])
-
-  return expectedTotals(
-    payments.map((row) => ({ method: row.paymentMethod, amount: Number(row._sum.amount ?? 0) })),
-    refunds.map((row) => ({ method: row.refundMethod, amount: Number(row._sum.amount ?? 0) })),
-    Number(session.openingFloat ?? 0)
-  )
 }

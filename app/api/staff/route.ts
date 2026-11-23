@@ -76,6 +76,7 @@ export async function GET(request: NextRequest) {
               role: true,
               clinicalRole: true,
               isActive: true,
+              isHospitalAdmin: true,
               email: true,
             },
           },

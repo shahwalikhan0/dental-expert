@@ -3,6 +3,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { displayDate, isoDay } from '@/lib/dates'
+import { dosageNotation } from '@/lib/dosage-notation'
 import { prescriptionStatus } from '@/lib/status'
 import { groupTeeth } from '@/lib/teeth'
 import { PortalEmpty, PortalState, usePortalData } from '@/components/portal/portal-data'
@@ -76,17 +77,29 @@ export default function PortalPrescriptionsPage() {
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  {rx.medicines.map((m) => (
-                    <div key={m.id} className="rounded-lg border border-border/60 p-3">
-                      <p className="font-medium">{m.medicationName}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {[m.dosage, m.frequency, m.duration, m.route, m.timing]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
-                      {m.instructions && <p className="mt-1 text-sm">{m.instructions}</p>}
-                    </div>
-                  ))}
+                  {rx.medicines.map((m) => {
+                    // "1+1+1 / 5 days", as the printed prescription has it.
+                    const notation = dosageNotation(m)
+                    return (
+                      <div key={m.id} className="rounded-lg border border-border/60 p-3">
+                        <p className="font-medium">{m.medicationName}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {[m.dosage, m.frequency, m.duration, m.route, m.timing]
+                            .filter(Boolean)
+                            .join(' · ')}
+                        </p>
+                        {notation && (
+                          <p
+                            className="mt-0.5 text-sm font-semibold"
+                            title="How many to take at each time of day"
+                          >
+                            {notation}
+                          </p>
+                        )}
+                        {m.instructions && <p className="mt-1 text-sm">{m.instructions}</p>}
+                      </div>
+                    )
+                  })}
                   {rx.notes && (
                     <p className="text-sm text-muted-foreground">
                       <span className="font-medium text-foreground">Notes: </span>

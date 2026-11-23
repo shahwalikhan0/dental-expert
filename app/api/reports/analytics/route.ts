@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma'
 import { knownErrorResponse } from '@/lib/api-errors'
 import { averageWait } from '@/lib/appointment-wait'
 import { differenceInDays } from 'date-fns'
-import { clinicTimezone } from '@/lib/appointment-time'
+import { clinicTimezone, localDay } from '@/lib/appointment-time'
 import { dateRangeFromDays, getDateRangeFromPreset } from '@/lib/billing-utils'
 import { collectionTotals, dayKeyOf } from '@/lib/collections'
 import { SETTLED_PAYMENT_STATUSES } from '@/lib/cashier'
@@ -592,7 +592,12 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({ error: 'Invalid analytics type' }, { status: 400 })
     }
 
-    return NextResponse.json(data)
+    // The days covered, on the clinic's calendar, for the screen's date fields
+    // — see the same note in /api/billing/reports.
+    return NextResponse.json({
+      ...data,
+      range: { from: localDay(dateFrom, timezone), to: localDay(dateTo, timezone) },
+    })
   } catch (error) {
     const known = knownErrorResponse(error)
     if (known) return known

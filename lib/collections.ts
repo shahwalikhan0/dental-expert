@@ -19,11 +19,8 @@ import type { PaymentMethod } from '@prisma/client'
  *     fixed by widening the status filter, the same day would have reported the
  *     full five thousand with the refund invisible.
  *
- * `lib/cashier.ts` already got this right for till reconciliation — it counts
- * the settled statuses and takes refunds off by the method the money left by.
- * A clinic reconciling the till against the management report was comparing a
- * correct number with a wrong one. This is that same calculation, in the one
- * place both can use.
+ * This counts the settled statuses and takes refunds off by the method the
+ * money left by, in the one place every report can use.
  *
  * Gross and refunded are reported alongside the net so the figure can be
  * explained to whoever asks, rather than being a smaller number with no story.
@@ -61,8 +58,7 @@ export interface Window {
 /**
  * Refunds are dated by `refundedAt`, not by the date of the payment they
  * reverse. A refund given in October against September's payment belongs in
- * October's takings: that is the day the money left the drawer, and the day the
- * till will be short if it is not counted.
+ * October's takings: that is the day the money left the drawer.
  */
 export async function collectionTotals(hospitalId: string, window: Window): Promise<Collection> {
   const [payments, refunds] = await Promise.all([

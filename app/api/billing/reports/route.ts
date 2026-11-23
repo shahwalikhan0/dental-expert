@@ -56,24 +56,41 @@ export async function GET(request: NextRequest) {
       endDate = range.endDate
     }
 
+    let report: object
     switch (reportType) {
       case 'summary':
-        return await getSummaryReport(startDate, endDate, hospitalId)
+        report = await getSummaryReport(startDate, endDate, hospitalId)
+        break
       case 'revenue':
-        return await getRevenueReport(startDate, endDate, hospitalId, timezone)
+        report = await getRevenueReport(startDate, endDate, hospitalId, timezone)
+        break
       case 'payments':
-        return await getPaymentsReport(startDate, endDate, hospitalId)
+        report = await getPaymentsReport(startDate, endDate, hospitalId)
+        break
       case 'outstanding':
-        return await getOutstandingReport(hospitalId, timezone)
+        report = await getOutstandingReport(hospitalId, timezone)
+        break
       case 'procedure_revenue':
-        return await getProcedureRevenueReport(startDate, endDate, hospitalId)
+        report = await getProcedureRevenueReport(startDate, endDate, hospitalId)
+        break
       case 'doctor_revenue':
-        return await getDoctorRevenueReport(startDate, endDate, hospitalId)
+        report = await getDoctorRevenueReport(startDate, endDate, hospitalId)
+        break
       case 'daily_collection':
-        return await getDailyCollectionReport(startDate, endDate, hospitalId, timezone)
+        report = await getDailyCollectionReport(startDate, endDate, hospitalId, timezone)
+        break
       default:
         return NextResponse.json({ error: 'Invalid report type' }, { status: 400 })
     }
+
+    // The days the report covers, on the clinic's calendar, so the screen's
+    // date fields can show the range a preset stands for — "This month" alone
+    // left them empty, and the browser cannot work the range out itself
+    // without the clinic's timezone.
+    return NextResponse.json({
+      ...report,
+      range: { from: localDay(startDate, timezone), to: localDay(endDate, timezone) },
+    })
   } catch (error) {
     console.error('Error generating report:', error)
     return NextResponse.json(
@@ -119,7 +136,7 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
     }),
   ])
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     summary: {
       totalBilled: billed.billed,
@@ -147,7 +164,7 @@ async function getSummaryReport(startDate: Date, endDate: Date, hospitalId: stri
         count: item._count,
       })),
     },
-  })
+  }
 }
 
 /**
@@ -233,11 +250,11 @@ async function getRevenueReport(
     invoiceCount: invoices.length,
   }
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     dailyData: days,
     totals,
-  })
+  }
 }
 
 // Payments Report
@@ -273,7 +290,7 @@ async function getPaymentsReport(startDate: Date, endDate: Date, hospitalId: str
 
   const collected = await collectionTotals(hospitalId, { gte: startDate, lte: endDate })
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     payments,
     byMethod: collected.byMethod.map((row) => ({
@@ -290,7 +307,7 @@ async function getPaymentsReport(startDate: Date, endDate: Date, hospitalId: str
       totalCount: collected.paymentCount,
       refundCount: collected.refundCount,
     },
-  })
+  }
 }
 
 /**
@@ -333,14 +350,14 @@ async function getOutstandingReport(hospitalId: string, timezone: string) {
     return { ...invoice, daysOverdue: Math.max(0, daysLate) }
   })
 
-  return NextResponse.json({
+  return {
     invoices,
     aging,
     totals: {
       totalOutstanding: money(invoices.reduce((sum, inv) => sum + money(inv.balanceAmount), 0)),
       invoiceCount: invoices.length,
     },
-  })
+  }
 }
 
 /**
@@ -405,7 +422,7 @@ async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospita
 
   const proceduresList = Object.values(byProcedure).sort((a, b) => b.totalRevenue - a.totalRevenue)
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     byProcedure: proceduresList,
     byCategory: Object.values(byCategory).sort((a, b) => b.totalRevenue - a.totalRevenue),
@@ -414,7 +431,7 @@ async function getProcedureRevenueReport(startDate: Date, endDate: Date, hospita
       totalTreatments: proceduresList.reduce((sum, p) => sum + p.count, 0),
       otherInvoiced,
     },
-  })
+  }
 }
 
 /**
@@ -472,7 +489,7 @@ async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId
     }))
     .sort((a, b) => b.totalRevenue - a.totalRevenue)
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     byDoctor: doctorsList,
     totals: {
@@ -481,7 +498,7 @@ async function getDoctorRevenueReport(startDate: Date, endDate: Date, hospitalId
       doctorCount: doctorsList.length,
       unattributed,
     },
-  })
+  }
 }
 
 // Daily Collection Report
@@ -632,7 +649,7 @@ async function getDailyCollectionReport(
 
   const days = Object.values(dailyCollection).sort((a, b) => a.date.localeCompare(b.date))
 
-  return NextResponse.json({
+  return {
     period: { startDate, endDate },
     dailyData: days,
     totals: {
@@ -643,5 +660,5 @@ async function getDailyCollectionReport(
       totalRefunds: refunds.length,
       daysWithCollection: days.length,
     },
-  })
+  }
 }

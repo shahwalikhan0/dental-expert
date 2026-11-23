@@ -41,7 +41,6 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { Textarea } from '@/components/ui/textarea'
-import { VoiceInput } from '@/components/clinical/voice-input'
 import { displayDate } from '@/lib/dates'
 import { readJson, toastError, toastSuccess } from '@/lib/toast-utils'
 
@@ -205,22 +204,12 @@ export function CompleteTreatmentDialog({
         ) : (
           <div className="space-y-4" aria-busy={waiting || undefined}>
             <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                <Label htmlFor="complete-procedureNotes">Procedure notes</Label>
-                <VoiceInput
-                  onTranscript={(text) =>
-                    setForm((prev) => ({
-                      ...prev,
-                      procedureNotes: prev.procedureNotes ? prev.procedureNotes + ' ' + text : text,
-                    }))
-                  }
-                />
-              </div>
+              <Label htmlFor="complete-procedureNotes">Procedure notes</Label>
               <Textarea
                 id="complete-procedureNotes"
                 value={form.procedureNotes}
                 onChange={(e) => set('procedureNotes', e.target.value)}
-                placeholder="Final procedure notes… (use the mic to dictate)"
+                placeholder="Final procedure notes…"
                 rows={3}
                 disabled={waiting}
               />

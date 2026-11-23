@@ -7,6 +7,13 @@ import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { BackLink, useTrail } from '@/components/ui/trail'
 import { EmptyState } from '@/components/ui/empty-state'
@@ -21,6 +28,8 @@ import { ToothPicker } from '@/components/dental-chart/tooth-picker'
 import { AlertCircle, AlertTriangle, Save } from 'lucide-react'
 import { displayDate } from '@/lib/dates'
 import { formatTeeth, parseTeeth } from '@/lib/teeth'
+// "Dr. Qasim Ali", without doubling a title the name already carries.
+import { prescriberName } from '@/lib/prescribing'
 import { readJson, toastError, toastSuccess } from '@/lib/toast-utils'
 
 /**
@@ -66,6 +75,14 @@ const sameTeeth = (a: string, b: string) =>
 /** The amendment reason the route accepts; it refuses anything shorter. */
 const MIN_AMENDMENT_REASON = 10
 
+/** A dentist as `/api/staff/doctors` lists them, or as the treatment names one. */
+interface Doctor {
+  id: string
+  firstName: string
+  lastName: string
+  specialization?: string | null
+}
+
 export default function EditTreatmentPage() {
   const router = useRouter()
   const params = useParams()
@@ -81,6 +98,15 @@ export default function EditTreatmentPage() {
     dateOfBirth: string | null
   } | null>(null)
   const [signedAt, setSignedAt] = useState<string | null>(null)
+  const [status, setStatus] = useState<string | null>(null)
+  /*
+   * The treating dentist. Changeable while the treatment is open and
+   * unsigned; the route refuses it after that, since a signature is that
+   * dentist's and a finished treatment records who did the work.
+   */
+  const [doctors, setDoctors] = useState<Doctor[]>([])
+  const [currentDoctor, setCurrentDoctor] = useState<Doctor | null>(null)
+  const [doctorId, setDoctorId] = useState('')
   // The invoice still billing this treatment, if any. Its cost is what that
   // invoice charged, so it is shown and not editable; the route refuses a
   // change either way.
@@ -100,16 +126,27 @@ export default function EditTreatmentPage() {
     setLoading(true)
     setFailed(false)
     try {
-      const res = await fetch(`/api/treatments/${treatmentId}`)
+      const [res, doctorsRes] = await Promise.all([
+        fetch(`/api/treatments/${treatmentId}`),
+        // The choice of dentist only; the form works without it.
+        fetch('/api/staff/doctors').catch(() => null),
+      ])
       if (res.status === 404) {
         setNotFound(true)
         return
       }
       const data = await readJson<Record<string, any>>(res)
       const t = data.treatment ?? data
+      if (doctorsRes?.ok) {
+        const list = await doctorsRes.json().catch(() => null)
+        if (Array.isArray(list?.doctors)) setDoctors(list.doctors)
+      }
 
       setTreatmentNo(t.treatmentNo ?? null)
       setSignedAt(t.signedAt ?? null)
+      setStatus(t.status ?? null)
+      setCurrentDoctor(t.doctor ?? null)
+      setDoctorId(t.doctor?.id ?? t.doctorId ?? '')
       setBilledOn(t.billedOn ?? null)
       setPatient(
         t.patient
@@ -158,6 +195,15 @@ export default function EditTreatmentPage() {
   })
   const needsReason = Boolean(signedAt) && amendedFields.length > 0
 
+  const doctorLocked = Boolean(signedAt) || status === 'COMPLETED' || status === 'CANCELLED'
+  const doctorChanged = Boolean(doctorId) && doctorId !== currentDoctor?.id
+  // The treatment's own dentist stays on the list when they are no longer
+  // among the active ones, so the field shows who it is rather than a blank.
+  const doctorOptions: Array<Doctor & { former?: boolean }> =
+    currentDoctor && !doctors.some((d) => d.id === currentDoctor.id)
+      ? [...doctors, { ...currentDoctor, former: true }]
+      : doctors
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault()
 
@@ -196,6 +242,9 @@ export default function EditTreatmentPage() {
             // unchanged figure is all the field can hold.
             cost: cost === null || billedOn ? undefined : cost,
             ...(needsReason ? { amendmentReason: amendmentReason.trim() } : {}),
+            // Only a real change: the route refuses any change of dentist on a
+            // signed or finished treatment.
+            ...(doctorChanged ? { doctorId } : {}),
           }),
         })
       )
@@ -269,6 +318,44 @@ export default function EditTreatmentPage() {
             </span>
           </div>
         )}
+
+        <FormSection title="Dentist" description="The dentist this treatment is credited to">
+          <FormField
+            label="Treating dentist"
+            htmlFor="doctor"
+            hint={
+              doctorLocked
+                ? signedAt
+                  ? 'Signed by this dentist, so it stays with them.'
+                  : `This treatment is ${status?.toLowerCase()}, so it stays with this dentist.`
+                : undefined
+            }
+          >
+            {(control) => (
+              <Select
+                value={doctorId || undefined}
+                onValueChange={setDoctorId}
+                disabled={doctorLocked}
+              >
+                <SelectTrigger {...control}>
+                  <SelectValue placeholder="Choose a dentist" />
+                </SelectTrigger>
+                <SelectContent>
+                  {doctorOptions.map((doctor) => (
+                    <SelectItem key={doctor.id} value={doctor.id}>
+                      {prescriberName(doctor)}
+                      {doctor.former
+                        ? ' (no longer an active dentist)'
+                        : doctor.specialization
+                          ? ` - ${doctor.specialization}`
+                          : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+          </FormField>
+        </FormSection>
 
         {/* The chart, not a free-text "e.g. 46": the same picker as New
             treatment, so the teeth are chosen the same way on both screens and a

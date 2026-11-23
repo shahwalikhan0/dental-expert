@@ -18,7 +18,9 @@ import { planName } from '@/lib/plans'
 import { getTenant } from '@/lib/tenant'
 import {
   STAFF_HR_FIELDS,
+  accountLockRefusal,
   clinicToday,
+  isAdministratorAccount,
   openAppointmentsFor,
   openAppointmentsRefusal,
   parseJoiningDate,
@@ -43,6 +45,13 @@ function staffDiff(before: Record<string, unknown>, after: Record<string, unknow
     }
   }
   return diff
+}
+
+/** Active administrators at the clinic other than this account. */
+function otherActiveAdmins(hospitalId: string, userId: string): Promise<number> {
+  return prisma.user.count({
+    where: { hospitalId, role: 'ADMIN', isActive: true, id: { not: userId } },
+  })
 }
 
 /** The staff limit, refused the way Add Staff refuses it. */
@@ -104,6 +113,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             role: true,
             clinicalRole: true,
             isActive: true,
+            isHospitalAdmin: true,
             createdAt: true,
           },
         },
@@ -285,6 +295,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const wasActive = existingStaff.isActive && existingStaff.user.isActive
     const deactivating = isActive === false && wasActive
     const reactivating = isActive === true && !wasActive
+
+    // Nobody switches off their own account or an administrator's, and a role
+    // change is not the way round it — see `accountLockRefusal`.
+    const demotesAdmin = !!role && role !== 'ADMIN' && isAdministratorAccount(existingStaff.user)
+    const locked = accountLockRefusal(
+      session?.user?.id,
+      {
+        userId: existingStaff.userId,
+        role: existingStaff.user.role,
+        isHospitalAdmin: existingStaff.user.isHospitalAdmin,
+      },
+      {
+        deactivates: isActive === false && (existingStaff.isActive || existingStaff.user.isActive),
+        newRole: role || null,
+        otherActiveAdmins: demotesAdmin
+          ? await otherActiveAdmins(hospitalId, existingStaff.userId)
+          : undefined,
+      }
+    )
+    if (locked) return NextResponse.json({ error: locked }, { status: 403 })
 
     const refusal = staffChangeRefusal(session?.user, {
       currentRole: existingStaff.user?.role,
@@ -510,6 +540,13 @@ export async function DELETE(
     if (!staff) {
       return NextResponse.json({ error: 'Staff not found' }, { status: 404 })
     }
+
+    const locked = accountLockRefusal(
+      session?.user?.id,
+      { userId: staff.userId, role: staff.user.role, isHospitalAdmin: staff.user.isHospitalAdmin },
+      { deactivates: true }
+    )
+    if (locked) return NextResponse.json({ error: locked }, { status: 403 })
 
     const refusal = staffChangeRefusal(session?.user, {
       currentRole: staff.user?.role,

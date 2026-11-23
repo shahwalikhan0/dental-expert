@@ -16,6 +16,7 @@ import { billedTreatmentRefusal, liveInvoiceFor } from '@/lib/treatment-billing'
 import { afterTreatmentCompleted } from '@/lib/treatment-completion'
 import { clinicTimezone, withWallClock } from '@/lib/appointment-time'
 import { holderCan } from '@/lib/rbac'
+import { findDentist, NOT_A_DENTIST } from '@/lib/clinicians'
 import {
   MIN_REASON_LENGTH,
   diffClinicalFields,
@@ -236,6 +237,43 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
     const updateData: any = {}
 
+    /*
+     * Handing the treatment to another dentist.
+     *
+     * Only while it is open and unsigned. A signature is the treating
+     * dentist's attestation — the sign route accepts it from that dentist
+     * alone — so moving a signed treatment to somebody else would put a name
+     * on a note they never signed. A completed or cancelled one is a record
+     * of who did the work, and stays as it is. The new dentist must be an
+     * active dentist here, as on create.
+     */
+    const doctorChanged =
+      body.doctorId !== undefined && body.doctorId !== existingTreatment.doctorId
+    if (doctorChanged) {
+      if (signed) {
+        return NextResponse.json(
+          {
+            error: `${existingTreatment.treatmentNo} is signed, so its dentist can no longer be changed.`,
+          },
+          { status: 409 }
+        )
+      }
+      if (finished) {
+        return NextResponse.json(
+          {
+            error: `${existingTreatment.treatmentNo} is ${existingTreatment.status.toLowerCase()}, so its dentist can no longer be changed.`,
+          },
+          { status: 400 }
+        )
+      }
+      const dentist =
+        typeof body.doctorId === 'string' ? await findDentist(hospitalId, body.doctorId) : null
+      if (!dentist) {
+        return NextResponse.json({ error: NOT_A_DENTIST, code: 'NOT_A_DENTIST' }, { status: 400 })
+      }
+      updateData.doctorId = dentist.id
+    }
+
     // Only update fields that are provided
     if (body.toothNumbers !== undefined) {
       // Checked the same way as on create (bug report 12 Oct, finding 54).
@@ -384,6 +422,24 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
 
       return updated
     })
+
+    // Who a treatment is credited to is the figure the dentist's own reports
+    // are built from, so a change of hands is recorded.
+    if (doctorChanged) {
+      void recordAudit({
+        hospitalId,
+        userId: user!.id,
+        action: AUDIT_ACTIONS.TREATMENT_DOCTOR_CHANGED,
+        entityType: 'Treatment',
+        entityId: id,
+        oldValues: {
+          treatmentNo: existingTreatment.treatmentNo,
+          doctorId: existingTreatment.doctorId,
+        },
+        newValues: { doctorId: treatment.doctorId },
+        ...requestContext(request.headers),
+      })
+    }
 
     // Nothing else records a status or price change, so the override does.
     if (signed && overridesFinished) {

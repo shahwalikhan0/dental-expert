@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import { useCan } from '@/hooks/use-can'
 import { useListParams } from '@/hooks/use-list-params'
 import Link from 'next/link'
@@ -50,6 +51,7 @@ import {
 } from '@/app/(dashboard)/staff/_components/open-appointments-dialog'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { ALL_ROLES, roleColor, roleLabel } from '@/lib/rbac'
+import { isAdministratorAccount } from '@/lib/staff-rules'
 import { statusOptions } from '@/lib/status'
 import { BLANK, displayDate } from '@/lib/dates'
 import { formatPhone } from '@/lib/utils'
@@ -71,6 +73,7 @@ interface Staff {
     role: string
     clinicalRole?: string | null
     isActive: boolean
+    isHospitalAdmin?: boolean
     email: string
   }
 }
@@ -109,6 +112,14 @@ export default function StaffPage() {
   // `staffChangeRefusal` in lib/rbac.ts.
   const canManageAdmins = useCan('users:manage') === true
   const canChange = (role: string) => canWrite && (role !== 'ADMIN' || canManageAdmins)
+  // Nobody deactivates their own account or an administrator's, whoever they
+  // are — see `accountLockRefusal` in lib/staff-rules.ts.
+  const { data: session } = useSession()
+  const canDeactivate = (member: Staff) =>
+    canChange(member.user.role) &&
+    member.isActive &&
+    member.user.id !== session?.user?.id &&
+    !isAdministratorAccount(member.user)
   const { toast } = useToast()
   const [staff, setStaff] = useState<Staff[]>([])
   const [loading, setLoading] = useState(true)
@@ -526,7 +537,7 @@ export default function StaffPage() {
                               Performance
                             </DropdownMenuItem>
                           )}
-                        {canChange(member.user.role) && member.isActive && (
+                        {canDeactivate(member) && (
                           <>
                             <DropdownMenuSeparator />
                             <DropdownMenuItem

@@ -4,6 +4,7 @@ import { useState, useEffect, use } from 'react'
 import { useFormGuard } from '@/hooks/use-form-guard'
 import { formatCNIC, formatCNICInput } from '@/lib/cnic'
 import { useRouter } from 'next/navigation'
+import { useSession } from 'next-auth/react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -34,7 +35,7 @@ import { useCan } from '@/hooks/use-can'
 import { isoDay } from '@/lib/dates'
 import { ToastAction } from '@/components/ui/toast'
 import { isValidEmail } from '@/lib/email-address'
-import { STAFF_HR_FIELDS, phoneProblem } from '@/lib/staff-rules'
+import { STAFF_HR_FIELDS, isAdministratorAccount, phoneProblem } from '@/lib/staff-rules'
 import { toastError, toastSuccess } from '@/lib/toast-utils'
 import {
   OpenAppointmentsDialog,
@@ -62,6 +63,7 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
   const resolvedParams = use(params)
   const router = useRouter()
   const canManageAdmins = useCan('users:manage') === true
+  const { data: session } = useSession()
   const { toast } = useToast()
   const [loading, setLoading] = useState(true)
   // The record could not be fetched (failed), or does not exist (missing).
@@ -86,6 +88,17 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
   // Appointments still booked with this person, when switching them off was
   // refused until confirmed (finding 21).
   const [openDiary, setOpenDiary] = useState<OpenAppointment[] | null>(null)
+  /**
+   * The account as loaded, for what this form may not change on it: nobody
+   * switches off their own account or an administrator's, nor changes their
+   * own role — see `accountLockRefusal` in lib/staff-rules.ts.
+   */
+  const [account, setAccount] = useState<{
+    userId: string
+    role: string
+    isHospitalAdmin: boolean
+    isActive: boolean
+  } | null>(null)
 
   const [formData, setFormData] = useState({
     // Basic Info
@@ -151,6 +164,12 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
 
       setSavedName(`${data.firstName ?? ''} ${data.lastName ?? ''}`.trim() || null)
       setHasHrFields('cnic' in data)
+      setAccount({
+        userId: data.user.id,
+        role: data.user.role,
+        isHospitalAdmin: data.user.isHospitalAdmin === true,
+        isActive: data.isActive,
+      })
       setFormData({
         firstName: data.firstName || '',
         lastName: data.lastName || '',
@@ -353,6 +372,24 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
   if (failed) return <LoadFailed what="this staff member" onRetry={fetchStaff} />
 
   const canEditRole = (r: string) => r !== 'ADMIN' || canManageAdmins || formData.role === 'ADMIN'
+  const isSelf = !!account && account.userId === session?.user?.id
+  // Why the role cannot be changed here, or null. The last administrator is
+  // refused by the server, which can count them.
+  const roleLock = isSelf
+    ? 'You cannot change your own role.'
+    : account?.isHospitalAdmin
+      ? 'The account the clinic was set up with stays an administrator.'
+      : null
+  // Why this account cannot be switched off here, or null. One already off
+  // can still be switched back on.
+  const statusLock =
+    account && account.isActive
+      ? isSelf
+        ? 'You cannot deactivate your own account.'
+        : isAdministratorAccount(account)
+          ? 'An administrator’s account cannot be deactivated.'
+          : null
+      : null
 
   return (
     <div className="space-y-6">
@@ -399,11 +436,12 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
               )}
             </FormField>
 
-            <FormField label="Role" htmlFor="role" required>
+            <FormField label="Role" htmlFor="role" required hint={roleLock ?? undefined}>
               {(control) => (
                 <Select
                   value={formData.role}
                   onValueChange={(value) => handleChange('role', value)}
+                  disabled={!!roleLock}
                 >
                   <SelectTrigger {...control}>
                     <SelectValue placeholder="Select role" />
@@ -491,12 +529,14 @@ export default function EditStaffPage({ params }: { params: Promise<{ id: string
               <div className="space-y-0.5">
                 <Label htmlFor="isActive">Account status</Label>
                 <p className="text-sm text-muted-foreground">
-                  {formData.isActive ? 'Active — can sign in' : 'Inactive — cannot sign in'}
+                  {statusLock ??
+                    (formData.isActive ? 'Active — can sign in' : 'Inactive — cannot sign in')}
                 </p>
               </div>
               <Switch
                 id="isActive"
                 checked={formData.isActive}
+                disabled={!!statusLock}
                 onCheckedChange={(checked) => handleChange('isActive', checked)}
               />
             </div>

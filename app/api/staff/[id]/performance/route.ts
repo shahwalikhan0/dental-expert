@@ -156,10 +156,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const attendance = record
       ? {
           userId: staff.userId,
+          // With the lateness rule applied (lib/attendance.ts `applyLateRule`).
           present: record.summary.present,
           late: record.summary.late,
           absent: record.summary.absent,
-          totalAbsent: record.summary.totalAbsent,
+          lateAbsences: record.summary.lateAbsences,
+          marked: record.summary.marked,
           unmarked: record.summary.unmarked,
           rate: record.summary.rate,
         }

@@ -25,8 +25,9 @@ import { BLANK } from '@/lib/dates'
 import { ALL_ROLES, ROLE_LABELS } from '@/lib/rbac'
 import {
   DEFAULT_REGISTER_PAGE_SIZE,
-  LATES_PER_ABSENCE,
+  LATE_RULE_NOTE,
   REGISTER_PAGE_SIZES,
+  absentHint,
   rangeLabel,
   type AttendanceSummary,
 } from '@/lib/attendance'
@@ -140,16 +141,29 @@ export default function AttendanceReportPage() {
   }
 
   const rows = data?.rows ?? []
+  // Each person's figures already have the lateness rule applied — it is per
+  // person, so a late each for two people is two lates, not an absence.
   const pageTotals = rows.reduce(
     (sum, row) => ({
       present: sum.present + row.summary.present,
       absent: sum.absent + row.summary.absent,
       late: sum.late + row.summary.late,
       lateAbsences: sum.lateAbsences + row.summary.lateAbsences,
-      totalAbsent: sum.totalAbsent + row.summary.totalAbsent,
       unmarked: sum.unmarked + row.summary.unmarked,
+      marked: {
+        present: sum.marked.present + row.summary.marked.present,
+        late: sum.marked.late + row.summary.marked.late,
+        absent: sum.marked.absent + row.summary.marked.absent,
+      },
     }),
-    { present: 0, absent: 0, late: 0, lateAbsences: 0, totalAbsent: 0, unmarked: 0 }
+    {
+      present: 0,
+      absent: 0,
+      late: 0,
+      lateAbsences: 0,
+      unmarked: 0,
+      marked: { present: 0, late: 0, absent: 0 },
+    }
   )
 
   return (
@@ -183,16 +197,12 @@ export default function AttendanceReportPage() {
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
           <Figure label="Working days" value={data.workingDays} hint="Open days up to today" />
           <Figure label="Present" value={pageTotals.present} tone="PRESENT" />
-          <Figure label="Late" value={pageTotals.late} tone="LATE" />
+          <Figure label="Late" value={pageTotals.late} tone="LATE" hint={LATE_RULE_NOTE} />
           <Figure
             label="Absent"
-            value={pageTotals.totalAbsent}
+            value={pageTotals.absent}
             tone="ABSENT"
-            hint={
-              pageTotals.lateAbsences > 0
-                ? `${pageTotals.absent} marked + ${pageTotals.lateAbsences} from lates`
-                : undefined
-            }
+            hint={absentHint(pageTotals) ?? LATE_RULE_NOTE}
           />
           <Figure
             label="Not marked"
@@ -271,25 +281,25 @@ export default function AttendanceReportPage() {
         <CardHeader>
           <CardTitle>By person</CardTitle>
           <CardDescription>
-            Every {LATES_PER_ABSENCE} lates in the range count as one absence, in Total absent and
-            in Attendance. A working day nobody saved counts as not marked, never as present. The
-            totals above are for the people on this page; the download covers everyone who matches.
+            <span className="font-medium text-foreground">{LATE_RULE_NOTE}.</span> Each pair of
+            lates in the range is counted as one absent day and one present day, and no longer as
+            late; a single late stays a late. A working day nobody saved counts as not marked, never
+            as present. The totals above are for the people on this page; the download covers
+            everyone who matches.
           </CardDescription>
         </CardHeader>
         <CardContent className="overflow-x-auto border-t p-0">
-          <Table className="min-w-[900px]">
+          <Table className="min-w-[820px]">
             <TableHeader>
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Role</TableHead>
                 <TableHead className="text-right">Present</TableHead>
-                <TableHead className="text-right">Late</TableHead>
-                <TableHead className="text-right">Absent</TableHead>
-                <TableHead
-                  className="text-right"
-                  title={`Absent, plus one for every ${LATES_PER_ABSENCE} lates`}
-                >
-                  Total absent
+                <TableHead className="text-right" title={LATE_RULE_NOTE}>
+                  Late
+                </TableHead>
+                <TableHead className="text-right" title={`Includes ${LATE_RULE_NOTE}`}>
+                  Absent
                 </TableHead>
                 <TableHead className="text-right">Off</TableHead>
                 <TableHead className="text-right">Not marked</TableHead>
@@ -297,7 +307,7 @@ export default function AttendanceReportPage() {
               </TableRow>
             </TableHeader>
             <GridBody
-              columns={9}
+              columns={8}
               loading={loading && !data}
               failed={failed && !data}
               onRetry={load}
@@ -355,21 +365,9 @@ export default function AttendanceReportPage() {
                         'text-right tabular-nums',
                         row.summary.absent > 0 && 'font-medium text-red-700 dark:text-red-300'
                       )}
+                      title={absentHint(row.summary)}
                     >
                       {row.summary.absent}
-                    </TableCell>
-                    <TableCell
-                      className={cn(
-                        'text-right tabular-nums',
-                        row.summary.totalAbsent > 0 && 'font-medium text-red-700 dark:text-red-300'
-                      )}
-                      title={
-                        row.summary.lateAbsences > 0
-                          ? `Includes ${row.summary.lateAbsences} for ${row.summary.late} lates`
-                          : undefined
-                      }
-                    >
-                      {row.summary.totalAbsent}
                     </TableCell>
                     <TableCell className="text-right tabular-nums text-muted-foreground">
                       {row.summary.off}

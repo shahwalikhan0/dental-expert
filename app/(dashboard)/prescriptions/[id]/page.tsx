@@ -9,6 +9,7 @@ import {
   Calendar,
   ChevronRight,
   ClipboardList,
+  Pencil,
   Phone,
   Pill,
   Stethoscope,
@@ -18,6 +19,7 @@ import Link from 'next/link'
 import { groupTeeth, parseTeeth } from '@/lib/teeth'
 import { BackLink, useTrail } from '@/components/ui/trail'
 import { prescriberName } from '@/lib/prescribing'
+import { dosageNotation } from '@/lib/dosage-notation'
 import { ProfileHeader } from '@/components/ui/profile-header'
 import { InfoGrid, InfoItem } from '@/components/ui/info-grid'
 import { LinkList, LinkRow } from '@/components/ui/link-row'
@@ -32,6 +34,7 @@ import { readJson, toastError, toastSuccess } from '@/lib/toast-utils'
 import { ageInYears } from '@/lib/age'
 import { formatPhone } from '@/lib/utils'
 import { useCan } from '@/hooks/use-can'
+import { Button } from '@/components/ui/button'
 import { usePrint } from '@/hooks/use-print'
 import { PrintDocument } from '@/components/print/print-document'
 import { PrintButton } from '@/components/print/print-button'
@@ -106,8 +109,11 @@ export default function PrescriptionDetailPage() {
   const [loading, setLoading] = useState(true)
   /** Why there is no prescription to show: it does not exist, or it did not load. */
   const [problem, setProblem] = useState<'not-found' | 'failed' | null>(null)
-  // Deleting is `clinical:write` on the server; not offered without it.
+  // Deleting is `clinical:delete` on the server; not offered without it.
   const canDelete = useCan('clinical:delete') === true
+  // Editing is prescribing again, so it takes what writing one takes
+  // (`clinical:sign`); the route refuses anybody else.
+  const canEdit = useCan('clinical:sign') === true
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -231,7 +237,19 @@ export default function PrescriptionDetailPage() {
               ]
             : []
         }
-        actions={<PrintButton printing={printing} variant="default" />}
+        actions={
+          <>
+            {canEdit && (
+              <Button variant="outline" asChild>
+                <Link href={trail.to(`/prescriptions/${prescription.id}/edit`)}>
+                  <Pencil className="h-4 w-4" />
+                  Edit
+                </Link>
+              </Button>
+            )}
+            <PrintButton printing={printing} variant="default" />
+          </>
+        }
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -247,6 +265,7 @@ export default function PrescriptionDetailPage() {
                   const howToTake = [med.route !== 'Oral' && med.route, med.timing]
                     .filter(Boolean)
                     .join(' · ')
+                  const notation = dosageNotation(med)
                   return (
                     <li key={med.id} className="flex gap-4 rounded-xl border px-4 py-3">
                       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
@@ -256,6 +275,14 @@ export default function PrescriptionDetailPage() {
                         <p className="font-semibold">{med.medicationName}</p>
                         <p className="mt-0.5 text-sm">
                           {[med.dosage, med.frequency, med.duration].filter(Boolean).join(' — ')}
+                          {notation && (
+                            <span
+                              className="ml-2 whitespace-nowrap font-semibold"
+                              title="How many at each time of day, as printed"
+                            >
+                              {notation}
+                            </span>
+                          )}
                         </p>
                         {howToTake && (
                           <p className="mt-0.5 text-xs text-muted-foreground">{howToTake}</p>

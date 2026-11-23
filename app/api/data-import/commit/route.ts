@@ -768,10 +768,9 @@ async function importInvoices(
         })
 
         // What the row says was paid becomes a payment, so the payment screen
-        // and the ledger count the same money the invoice shows. No till, for
-        // the reason given in importPayments. If a payments file is imported
-        // for this invoice later, that file is the record and this payment is
-        // set aside there.
+        // and the ledger count the same money the invoice shows. If a payments
+        // file is imported for this invoice later, that file is the record and
+        // this payment is set aside there.
         if (figures.paidAmount > 0) {
           await tx.payment.create({
             data: {
@@ -808,7 +807,7 @@ async function importInvoices(
  * The rule for an invoice whose row in the invoice file also gave a paid
  * amount: **once a payments file names an invoice, that file is the record of
  * what was paid on it.** The payment the invoice import made from the row's
- * paid amount (notes "Imported payment", no till, untouched since) is set
+ * paid amount (notes "Imported payment", untouched since) is set
  * aside — marked CANCELLED, so it stays on record but no longer counts — the
  * first time a payment row for that invoice is imported. Without this the
  * same money was counted twice: once from the invoice row, once from here.
@@ -867,12 +866,6 @@ async function importPayments(
       const status: PaymentStatus = row.status || 'COMPLETED'
       const paymentDate: Date = row.paymentDate || new Date()
 
-      // Not attached to a till and not refused when none is open, unlike a
-      // payment taken at the desk (finding 38). An import brings across money
-      // received in the old system, on earlier days, into drawers that were
-      // counted then; putting it in today's till would make today's closing
-      // expect cash that was never in it.
-      //
       // One transaction per row, holding the invoice, from reading its balance
       // to writing the payment and recounting — as the payments route does. A
       // refused row rolls back whole, the set-aside payment included.
@@ -885,8 +878,8 @@ async function importPayments(
         if (!invoice) throw new RowError(`Row ${row._rowNum}: Invoice not found`)
 
         // The rule above: this file now says what was paid on the invoice.
-        // Matching on the note, an empty till and no refunds finds only the
-        // payment the invoice import made and nobody has since touched.
+        // Matching on the note and no refunds finds only the payment the
+        // invoice import made and nobody has since touched.
         await tx.payment.updateMany({
           where: {
             hospitalId,

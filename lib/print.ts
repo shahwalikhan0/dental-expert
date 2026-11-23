@@ -257,6 +257,12 @@ body {
 /* A lone signature (a prescription, a receipt) is signed bottom right. */
 .pd-signature:only-child { margin-left: auto; }
 .pd-signature-image { display: block; max-width: 100%; max-height: 22mm; margin: 0 auto 1.5mm; }
+/* "Computer-generated, no signature required", small, right under the lines
+   and never on a sheet without them. */
+.pd-signed-note {
+  break-before: avoid; page-break-before: avoid;
+  margin: 2mm 0 0; font-size: 7.5pt; font-style: italic; color: #4b5563; text-align: right;
+}
 
 /* A clinical sheet's body, ruled down the middle like the clinic's pad from
    the heading to the signature: patient, dentist, history, examination and
@@ -286,6 +292,8 @@ body {
 .pd-rx-list { margin: 0; padding-left: 4.5mm; }
 .pd-rx-list li { margin-bottom: 1.8mm; break-inside: avoid; }
 .pd-rx-list .pd-detail { display: block; font-size: 8.5pt; color: #4b5563; }
+/* "1+1+1 / 5 days" after the English, in one piece. */
+.pd-rx-dose { margin-left: 1.5mm; font-weight: 700; color: #111827; white-space: nowrap; }
 
 .pd-printed-on { break-before: avoid; page-break-before: avoid; margin-top: 6mm; font-size: 7.5pt; color: #9ca3af; text-align: right; }
 `

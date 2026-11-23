@@ -22,10 +22,8 @@ export async function GET(req: NextRequest) {
     const limit = Math.min(parseInt(sp.get('limit') || '25', 10) || 25, 100)
     const dateFrom = sp.get('dateFrom')
     const dateTo = sp.get('dateTo')
-    const sessionId = sp.get('cashierSessionId')
 
     const where: Record<string, unknown> = { hospitalId }
-    if (sessionId) where.cashierSessionId = sessionId
     if (dateFrom || dateTo) {
       where.refundedAt = {
         ...(dateFrom ? { gte: new Date(dateFrom) } : {}),
@@ -41,7 +39,6 @@ export async function GET(req: NextRequest) {
         take: limit,
         include: {
           authorisedBy: { select: { id: true, name: true } },
-          cashierSession: { select: { id: true, sessionNo: true } },
           payment: {
             select: {
               id: true,

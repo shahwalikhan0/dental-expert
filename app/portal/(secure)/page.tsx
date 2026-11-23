@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { formatCurrency } from '@/lib/i18n/format'
 import { displayDate, displayTime } from '@/lib/dates'
 import { PortalState, usePortalData } from '@/components/portal/portal-data'
+import { formatPhone } from '@/lib/utils'
 
 interface Me {
   patient: { name: string; patientId: string }
@@ -121,7 +122,7 @@ export default function PortalOverviewPage() {
                 <div className="text-sm">
                   <span className="text-muted-foreground">To change anything, telephone </span>
                   <a href={`tel:${me.data.clinic.phone}`} className="font-medium hover:underline">
-                    {me.data.clinic.phone}
+                    {formatPhone(me.data.clinic.phone)}
                   </a>
                 </div>
               </CardContent>

@@ -16,6 +16,7 @@ import {
   GridPagination,
 } from '@/components/ui/data-grid'
 import { useTrail } from '@/components/ui/trail'
+import { useRouter } from 'next/navigation'
 import { useToast } from '@/hooks/use-toast'
 import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import {
@@ -24,7 +25,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
-import { ClipboardList, MoreHorizontal, Plus, Trash2 } from 'lucide-react'
+import { ClipboardList, MoreHorizontal, Pencil, Plus, Trash2 } from 'lucide-react'
 import { ExportMenu } from '@/components/ui/export-menu'
 import { PageHeader } from '@/components/ui/page-header'
 import { ListToolbar } from '@/components/ui/list-toolbar'
@@ -66,6 +67,7 @@ interface HandedPatient {
 export default function PrescriptionsPage() {
   // This screen's own crumb, so a record opened from it can offer the way back.
   const trail = useTrail('Prescriptions')
+  const router = useRouter()
   const { toast } = useToast()
   const { confirm, ConfirmDialogComponent } = useConfirmDialog()
   // Prescribing takes `clinical:sign`: dentists, the clinic manager and the
@@ -320,8 +322,9 @@ export default function PrescriptionsPage() {
                   </TableCell>
                   <GridActionsCell>
                     {/* No "View details": the row itself opens the prescription.
-                        The menu holds only Delete, so without it there is none. */}
-                    {canDelete && (
+                        The menu holds Edit and Delete, so without either there
+                        is none. Editing takes what prescribing takes. */}
+                    {(canPrescribe || canDelete) && (
                       <DropdownMenu>
                         <IconTooltip label="More actions">
                           <DropdownMenuTrigger asChild>
@@ -331,13 +334,23 @@ export default function PrescriptionsPage() {
                           </DropdownMenuTrigger>
                         </IconTooltip>
                         <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            className="text-destructive"
-                            onClick={() => handleDelete(rx)}
-                          >
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete prescription
-                          </DropdownMenuItem>
+                          {canPrescribe && (
+                            <DropdownMenuItem
+                              onClick={() => router.push(trail.to(`/prescriptions/${rx.id}/edit`))}
+                            >
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Edit prescription
+                            </DropdownMenuItem>
+                          )}
+                          {canDelete && (
+                            <DropdownMenuItem
+                              className="text-destructive"
+                              onClick={() => handleDelete(rx)}
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete prescription
+                            </DropdownMenuItem>
+                          )}
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}

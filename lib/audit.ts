@@ -178,10 +178,15 @@ export const AUDIT_ACTIONS = {
   CLINICAL_NOTE_SIGNED: 'clinical_note.signed',
   PRESCRIPTION_CREATED: 'prescription.created',
   PRESCRIPTION_DELETED: 'prescription.deleted',
+  /// Its medicines are replaced wholesale, so the entry carries what it said
+  /// before as well as after.
+  PRESCRIPTION_UPDATED: 'prescription.updated',
   TREATMENT_DELETED: 'treatment.deleted',
   /// A finished, signed treatment cancelled, reopened or re-priced — which only
   /// `clinical:delete` may do, and never without a line here.
   TREATMENT_STATUS_OVERRIDDEN: 'treatment.status_overridden',
+  /// The treatment handed to another dentist, which moves who it is credited to.
+  TREATMENT_DOCTOR_CHANGED: 'treatment.doctor_changed',
 
   PATIENT_DEACTIVATED: 'patient.deactivated',
   PATIENT_REACTIVATED: 'patient.reactivated',

@@ -7,7 +7,7 @@
  * (lib/invoice-lines.ts); these exist so the person typing hears about a
  * problem beside the field rather than from a refused request.
  */
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 import type { InvoiceLineMoney } from '@/lib/billing-utils'
 
 export interface FormLine {

@@ -648,6 +648,12 @@ columns are kept up to date as a running total so existing reads still work.
 
 ### 7.3 The till
 
+> **Removed on 23 November 2026**, at the clinic's request: the till screen
+> confused people looking for invoices and payments. Payments and refunds are
+> taken without opening a till and are written with no `cashierSessionId`. The
+> `CashierSession` and `CashierSessionCount` tables are left in the schema with
+> their history; nothing reads or writes them now.
+
 `CashierSession` is opened with a float and collects the payments and refunds
 taken while it is open; `CashierSessionCount` holds one counted line per
 payment method at close, with the variance.

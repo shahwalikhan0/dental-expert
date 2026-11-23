@@ -9,7 +9,8 @@ import { personalRecord } from '@/lib/attendance-records'
 /**
  * GET /api/attendance/[userId] — one person's days, `?from=&to=`.
  *
- * Defaults to the week so far. Each day says who marked it and when, because
+ * Defaults to the month so far, the period the reports open on and the one
+ * the lateness rule is counted over. Each day says who marked it and when, because
  * the conversation this screen exists for starts with "I was not absent on
  * the ninth" and the answer is on the row.
  */
@@ -26,7 +27,7 @@ export async function GET(
     const { userId } = await params
     const search = new URL(request.url).searchParams
     const today = localDay(new Date(), await clinicTimezone(prisma, hospitalId))
-    const range = parseRange(search.get('from'), search.get('to'), today, 'week')
+    const range = parseRange(search.get('from'), search.get('to'), today)
     if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
 
     const record = await personalRecord(hospitalId, userId, range.from, range.to)

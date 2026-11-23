@@ -51,7 +51,7 @@ import {
 import { displayDate, isoDay } from '@/lib/dates'
 import { statusLabel } from '@/lib/status'
 import { readJson, toastError, toastSuccess } from '@/lib/toast-utils'
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 import { AlertCircle, Lock, Save, Send } from 'lucide-react'
 
 /**

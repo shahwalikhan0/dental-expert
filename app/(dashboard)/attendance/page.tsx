@@ -32,7 +32,7 @@ import { ALL_ROLES, ROLE_LABELS } from '@/lib/rbac'
 import {
   ATTENDANCE_STATUSES,
   DEFAULT_REGISTER_PAGE_SIZE,
-  LATES_PER_ABSENCE,
+  LATE_RULE_NOTE,
   REGISTER_PAGE_SIZES,
   STATUS_CODE,
   STATUS_LABEL,
@@ -911,7 +911,7 @@ function Legend() {
         </span>
         Not saved yet
       </span>
-      <span>Every {LATES_PER_ABSENCE} lates count as one absence in reports.</span>
+      <span>In reports, {LATE_RULE_NOTE} — a single late stays a late.</span>
     </div>
   )
 }

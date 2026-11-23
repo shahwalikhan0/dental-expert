@@ -16,6 +16,7 @@ import { usePrint } from '@/hooks/use-print'
 import { PrintDocument } from '@/components/print/print-document'
 import { PrintButton } from '@/components/print/print-button'
 import { ReceiptPrint } from '@/components/print/templates/receipt-print'
+import { formatPhone } from '@/lib/utils'
 
 /**
  * A receipt for one payment — UAT-07, "receive partial payment and issue
@@ -173,7 +174,7 @@ export default function PaymentReceiptPage() {
               {payment.clinic && (
                 <p className="text-sm text-muted-foreground">
                   {[payment.clinic.address, payment.clinic.city].filter(Boolean).join(', ')}
-                  {payment.clinic.phone ? ` · ${payment.clinic.phone}` : ''}
+                  {payment.clinic.phone ? ` · ${formatPhone(payment.clinic.phone)}` : ''}
                 </p>
               )}
               <p className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">

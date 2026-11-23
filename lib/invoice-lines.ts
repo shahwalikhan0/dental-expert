@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client'
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 
 /**
  * The lines of an invoice as the routes accept them, and the checks that go

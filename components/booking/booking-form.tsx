@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { displayDate } from '@/lib/dates'
+import { formatPhone, normalisePhone } from '@/lib/utils'
 
 /**
  * Booking an appointment, as a patient sees it.
@@ -230,8 +231,8 @@ export function BookingForm({
         {clinicPhone && (
           <p className="text-muted-foreground mt-6 text-sm">
             To change or cancel it, telephone{' '}
-            <a className="text-foreground underline" href={`tel:${clinicPhone}`}>
-              {clinicPhone}
+            <a className="text-foreground underline" href={`tel:${normalisePhone(clinicPhone)}`}>
+              {formatPhone(clinicPhone)}
             </a>
             .
           </p>

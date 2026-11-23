@@ -18,6 +18,7 @@
  */
 import { ageInYears } from '@/lib/age'
 import { displayDate } from '@/lib/dates'
+import { dosageNotation } from '@/lib/dosage-notation'
 import { genderLabel } from '@/lib/labels'
 import { prescriberName } from '@/lib/prescribing'
 import { parseTeeth } from '@/lib/teeth'
@@ -161,6 +162,9 @@ export function PrescriptionPrint({ prescription }: { prescription: Prescription
               {prescription.medications.map((med) => {
                 // The route beside the name, "(oral)", not a line of its own.
                 const { name, form } = nameAndForm(med.medicationName, med.route)
+                // "1+1+1 / 5 days" after the English, which stays: the
+                // pharmacy reads one, the patient may read the other.
+                const notation = dosageNotation(med)
                 return (
                   <li key={med.id}>
                     <span className="pd-strong">{name}</span>
@@ -170,6 +174,12 @@ export function PrescriptionPrint({ prescription }: { prescription: Prescription
                     {form && <span className="pd-muted"> {form}</span>}
                     <span className="pd-detail">
                       {[med.dosage, med.frequency, med.duration].filter(Boolean).join(' — ')}
+                      {notation && (
+                        <>
+                          {' '}
+                          <span className="pd-rx-dose">{notation}</span>
+                        </>
+                      )}
                     </span>
                     {med.timing && <span className="pd-detail">{med.timing}</span>}
                     {med.instructions && <span className="pd-detail">{med.instructions}</span>}

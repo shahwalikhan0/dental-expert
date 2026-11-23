@@ -1,15 +1,17 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { Copy, KeyRound } from 'lucide-react'
+import { Copy, ExternalLink, KeyRound } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { SubmitButton } from '@/components/ui/submit-button'
 import { useConfirmDialog } from '@/components/ui/confirm-dialog'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { useOrigin } from '@/hooks/use-origin'
 import { useToast } from '@/hooks/use-toast'
 import { displayDateTime } from '@/lib/dates'
+import { portalLoginPath, portalLoginUrl } from '@/lib/portal/links'
 import { toastError, toastSuccess } from '@/lib/toast-utils'
 
 /**
@@ -42,6 +44,7 @@ export function PortalAccessCard({
   canManage: boolean
 }) {
   const { toast } = useToast()
+  const origin = useOrigin()
   const [state, setState] = useState<AccessState | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
@@ -149,7 +152,9 @@ export function PortalAccessCard({
   if (!state) return null
 
   const account = state.account
-  const loginUrl = state.clinicSlug ? `/portal/login?clinic=${state.clinicSlug}` : '/portal/login'
+  // The whole address, so what is read out or copied is a link the patient can
+  // open, not a path that only means something inside this app.
+  const loginUrl = portalLoginUrl(origin, state.clinicSlug)
 
   return (
     <Card>
@@ -188,6 +193,39 @@ export function PortalAccessCard({
               </p>
             )}
 
+            <div className="space-y-1">
+              <p className="text-sm font-medium">Sign-in link</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 break-all rounded-lg border bg-muted/40 p-2 text-xs">
+                  {loginUrl}
+                </code>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Copy the portal sign-in link"
+                  onClick={() => {
+                    void navigator.clipboard
+                      ?.writeText(loginUrl)
+                      .then(() => toast(toastSuccess('Sign-in link copied')))
+                  }}
+                >
+                  <Copy className="h-3 w-3" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label="Open the portal sign-in page"
+                  asChild
+                >
+                  <a href={portalLoginPath(state.clinicSlug)} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </Button>
+              </div>
+            </div>
+
             {issued && (
               <div className="space-y-2 rounded-lg border border-amber-500/50 bg-amber-500/5 p-3">
                 <p className="text-sm font-medium">
@@ -204,7 +242,7 @@ export function PortalAccessCard({
                   </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-muted-foreground">Sign in at</dt>
-                    <dd className="font-mono">{loginUrl}</dd>
+                    <dd className="break-all text-right font-mono">{loginUrl}</dd>
                   </div>
                 </dl>
                 <Button

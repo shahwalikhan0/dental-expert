@@ -151,7 +151,6 @@ export default function ClinicSettingsPage() {
   const uploads = uploadsEnabled()
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [schedule, setSchedule] = useState<WeekSchedule>({ ...DEFAULT_SCHEDULE })
-  const [patientPortalEnabled, setPatientPortalEnabled] = useState(false)
 
   // Form state
   const [formData, setFormData] = useState<ClinicForm>({
@@ -186,7 +185,6 @@ export default function ClinicSettingsPage() {
       if (result.success && result.data) {
         setLogo(result.data.logo || null)
         setSchedule(parseSchedule(result.data.workingHours))
-        setPatientPortalEnabled(result.data.patientPortalEnabled || false)
         setFormData({
           name: result.data.name || '',
           tagline: result.data.tagline || '',
@@ -333,7 +331,9 @@ export default function ClinicSettingsPage() {
       const payload = {
         ...formData,
         workingHours: serializeSchedule(schedule),
-        patientPortalEnabled,
+        // Not `patientPortalEnabled`: the online booking card below saves that
+        // itself, and sending it from here put back whatever it was when this
+        // page loaded, undoing a switch made on the card since.
       }
       await readJson(
         await fetch('/api/settings/clinic', {

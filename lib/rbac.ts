@@ -479,6 +479,7 @@ export const FORM_ROUTE_PERMISSIONS: ReadonlyArray<readonly [string, Permission]
   // without `clinical:sign`. A template is wording, and any clinician may
   // keep one.
   ['/prescriptions/new', 'clinical:sign'],
+  ['/prescriptions/*/edit', 'clinical:sign'],
   ['/prescriptions/templates/new', 'clinical:write'],
   // A template's own page is its edit form; there is no read-only view.
   ['/prescriptions/templates/*', 'clinical:write'],

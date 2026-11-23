@@ -1,6 +1,6 @@
 'use client'
 
-import { Suspense, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Building2, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -28,6 +28,35 @@ function LoginForm() {
   const [patientId, setPatientId] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+
+  // Which clinic the link is for, by name. A patient handed a link with the
+  // clinic cut off, or mistyped, used to see a sign-in form that could only
+  // ever refuse them; now they are told the link is wrong before they try.
+  const [clinicName, setClinicName] = useState<string | null>(null)
+  const [clinicMissing, setClinicMissing] = useState(false)
+
+  useEffect(() => {
+    if (!clinic) return
+    let cancelled = false
+    fetch(`/api/public/${encodeURIComponent(clinic)}`)
+      .then(async (res) => {
+        if (cancelled) return
+        if (res.status === 404) {
+          setClinicMissing(true)
+          return
+        }
+        if (res.ok) {
+          const data = await res.json().catch(() => null)
+          if (!cancelled && data?.name) setClinicName(data.name)
+        }
+      })
+      .catch(() => {
+        /* the form still works; the name is a courtesy */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [clinic])
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -62,6 +91,20 @@ function LoginForm() {
     }
   }
 
+  if (clinicMissing) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>This link is not complete</CardTitle>
+          <CardDescription>
+            We could not find the clinic this link is for. Please use the full link your clinic gave
+            you, or telephone them for it.
+          </CardDescription>
+        </CardHeader>
+      </Card>
+    )
+  }
+
   if (!clinic) {
     return (
       <Card>
@@ -83,6 +126,9 @@ function LoginForm() {
           <Building2 className="h-6 w-6 text-primary" />
         </div>
         <CardTitle className="text-center">Your records</CardTitle>
+        {clinicName && (
+          <p className="text-center text-sm font-medium text-foreground">{clinicName}</p>
+        )}
         <CardDescription className="text-center">
           Sign in with the patient number and password your clinic gave you.
         </CardDescription>

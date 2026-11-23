@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requirePermission } from '@/lib/api-helpers'
+import { clinicTimezone, dayRangeIn, localDay } from '@/lib/appointment-time'
+import { parseRange } from '@/lib/attendance'
 
 /**
  * A stored value, read back. Written by `recordAudit` as JSON; anything that
@@ -143,7 +145,22 @@ export async function GET(req: NextRequest) {
     const entity = searchParams.get('entity') || undefined
     const search = searchParams.get('q') || undefined
 
-    const where: Record<string, unknown> = { hospitalId }
+    // The days to show, this month to today by default, on the clinic's
+    // calendar: the log used to open on every entry ever written, with no way
+    // to ask for a week. The range is sent back so the screen's date fields
+    // show the month it chose.
+    const timezone = await clinicTimezone(prisma, hospitalId)
+    const today = localDay(new Date(), timezone)
+    const range = parseRange(searchParams.get('from'), searchParams.get('to'), today)
+    if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
+
+    const where: Record<string, unknown> = {
+      hospitalId,
+      createdAt: {
+        gte: dayRangeIn(range.from, timezone).gte,
+        lt: dayRangeIn(range.to, timezone).lt,
+      },
+    }
     /**
      * One action, or several separated by commas.
      *
@@ -218,6 +235,9 @@ export async function GET(req: NextRequest) {
         user: log.user ? { name: log.user.name, email: log.user.email, role: log.user.role } : null,
       })),
       entityTypes: kinds.map((k) => k.entityType).sort(),
+      from: range.from,
+      to: range.to,
+      today,
       pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
     })
   } catch (err) {

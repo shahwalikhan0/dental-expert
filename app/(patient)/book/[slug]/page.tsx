@@ -6,6 +6,7 @@ import { localDay } from '@/lib/appointment-time'
 import { bookableDays, readBookingSettings } from '@/lib/booking/rules'
 import { DENTIST_WHERE } from '@/lib/clinicians'
 import { prisma } from '@/lib/prisma'
+import { formatPhone, normalisePhone } from '@/lib/utils'
 
 /**
  * A clinic's public booking page.
@@ -79,8 +80,8 @@ export default async function BookingPage({ params }: { params: Promise<{ slug: 
       {address && <p className="text-muted-foreground mt-1 text-sm">{address}</p>}
       {clinic.phone && (
         <p className="text-muted-foreground mt-1 text-sm">
-          <a className="underline" href={`tel:${clinic.phone}`}>
-            {clinic.phone}
+          <a className="underline" href={`tel:${normalisePhone(clinic.phone)}`}>
+            {formatPhone(clinic.phone)}
           </a>
         </p>
       )}

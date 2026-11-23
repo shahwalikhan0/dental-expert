@@ -1,4 +1,4 @@
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 
 /**
  * The figures an imported invoice row is created with, or why it cannot be.

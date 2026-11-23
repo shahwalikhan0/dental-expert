@@ -4,7 +4,7 @@ import { InvoiceStatus, PaymentMethod, PaymentStatus, DiscountType } from '@pris
 import type { Prisma, PrismaClient } from '@prisma/client'
 import { nextInSeries, trailingNumber } from '@/lib/numbering'
 import { dayRangeIn, localDay } from '@/lib/appointment-time'
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 
 type Db = PrismaClient | Prisma.TransactionClient
 import {

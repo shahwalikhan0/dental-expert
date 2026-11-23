@@ -26,7 +26,7 @@ import {
   type FormLine,
   type SellableProduct,
 } from '@/lib/invoice-form'
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 import { BLANK } from '@/lib/dates'
 import { Plus, Trash2 } from 'lucide-react'
 

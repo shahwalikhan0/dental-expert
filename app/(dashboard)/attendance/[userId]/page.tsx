@@ -36,10 +36,12 @@ import { ROLE_LABELS } from '@/lib/rbac'
 import { BLANK, displayDate, displayDateTime } from '@/lib/dates'
 import {
   ATTENDANCE_STATUSES,
+  LATE_RULE_NOTE,
   REGISTER_PAGE_SIZES,
   STATUS_CODE,
   STATUS_LABEL,
   STATUS_TONE,
+  absentHint,
   blankCode,
   isEditable,
   rangeLabel,
@@ -97,7 +99,7 @@ export default function AttendanceRecordPage({ params }: { params: Promise<{ use
 
   // `start` and `end`, not `from` and `to`: `from` is the breadcrumb trail's
   // parameter (lib/trail.ts), and a date read out of it is a trail read as a
-  // date. With neither, the server opens on the week so far.
+  // date. With neither, the server opens on the month so far.
   const [from, setFrom] = useState(searchParams.get('start') ?? '')
   const [to, setTo] = useState(searchParams.get('end') ?? '')
   const [data, setData] = useState<RecordResponse | null>(null)
@@ -229,16 +231,12 @@ export default function AttendanceRecordPage({ params }: { params: Promise<{ use
       {summary && (
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           <Figure label="Present" value={summary.present} tone={STATUS_TONE.PRESENT} />
-          <Figure label="Late" value={summary.late} tone={STATUS_TONE.LATE} />
+          <Figure label="Late" value={summary.late} tone={STATUS_TONE.LATE} hint={LATE_RULE_NOTE} />
           <Figure
             label="Absent"
-            value={summary.totalAbsent}
+            value={summary.absent}
             tone={STATUS_TONE.ABSENT}
-            hint={
-              summary.lateAbsences > 0
-                ? `${summary.absent} marked + ${summary.lateAbsences} for ${summary.late} lates`
-                : undefined
-            }
+            hint={absentHint(summary) ?? LATE_RULE_NOTE}
           />
           <Figure label="Off" value={summary.off} />
           <Figure label="Not marked" value={summary.unmarked} />

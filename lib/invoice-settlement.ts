@@ -34,8 +34,7 @@ type Db = PrismaClient | Prisma.TransactionClient
  * from inside a transaction, so the refusal also rolls back anything the
  * transaction had already written — a reference number included.
  *
- * `code` is for a refusal a screen should recognise rather than just show —
- * `NO_OPEN_TILL` sends the person to the Till screen (finding 38).
+ * `code` is for a refusal a screen should recognise rather than just show.
  */
 export class BillingRefusal extends Error {
   constructor(

@@ -2,7 +2,6 @@
 
 import { useState, useEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Select,
@@ -17,6 +16,7 @@ import { PageHeader } from '@/components/ui/page-header'
 import { PageSkeleton } from '@/components/ui/page-skeleton'
 import { LoadFailed } from '@/components/ui/load-failed'
 import { IconTooltip } from '@/components/ui/icon-action'
+import { ReportPeriod } from '@/components/ui/report-period'
 import {
   Download,
   TrendingUp,
@@ -80,21 +80,6 @@ const WHOLE_RUPEES = { maximumFractionDigits: 0 }
   its own set it never matched the dashboard, which read the theme. The palette
   now comes from lib/chart-theme.ts for both.
 */
-
-// Date range presets
-const dateRangePresets = [
-  { label: 'Today', value: 'today' },
-  { label: 'Yesterday', value: 'yesterday' },
-  { label: 'This week', value: 'this_week' },
-  { label: 'Last week', value: 'last_week' },
-  { label: 'This month', value: 'this_month' },
-  { label: 'Last month', value: 'last_month' },
-  { label: 'This quarter', value: 'this_quarter' },
-  { label: 'Last quarter', value: 'last_quarter' },
-  { label: 'This year', value: 'this_year' },
-  { label: 'Last year', value: 'last_year' },
-  { label: 'Custom range', value: 'custom' },
-]
 
 interface PatientAnalytics {
   newPatients: number
@@ -193,6 +178,9 @@ export default function ReportsPage() {
   const [datePreset, setDatePreset] = useState('this_month')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  // The days the last report covered, as the server worked them out on the
+  // clinic's calendar — what the date fields show while a preset is chosen.
+  const [range, setRange] = useState({ from: '', to: '' })
   const [activeTab, setActiveTab] = useState('patient')
   // The financial tab and the invoiced column need `reports:financial`, as the
   // server does; the operational reports are open to roles that hold no money.
@@ -240,6 +228,7 @@ export default function ReportsPage() {
       const data = await response.json()
       // A newer request has been sent since; this answer is out of date.
       if (requestId !== latestRequest.current) return
+      if (data.range) setRange(data.range)
 
       switch (type) {
         case 'patient':
@@ -362,45 +351,23 @@ export default function ReportsPage() {
         description="Comprehensive analytics and insights for your dental practice"
         actions={
           <>
-            <Select
-              value={datePreset}
-              onValueChange={(v) => {
+            <ReportPeriod
+              preset={datePreset}
+              from={dateFrom || range.from}
+              to={dateTo || range.to}
+              onPresetChange={(v) => {
                 setDatePreset(v)
-                if (v !== 'custom') {
-                  setDateFrom('')
-                  setDateTo('')
-                }
+                // "Custom range" starts from the days on screen; a preset is
+                // left to the server to work out.
+                setDateFrom(v === 'custom' ? dateFrom || range.from : '')
+                setDateTo(v === 'custom' ? dateTo || range.to : '')
               }}
-            >
-              <SelectTrigger className="w-[160px]" aria-label="Report period">
-                <SelectValue placeholder="Select period" />
-              </SelectTrigger>
-              <SelectContent>
-                {dateRangePresets.map((preset) => (
-                  <SelectItem key={preset.value} value={preset.value}>
-                    {preset.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {datePreset === 'custom' && (
-              <>
-                <Input
-                  type="date"
-                  value={dateFrom}
-                  onChange={(e) => setDateFrom(e.target.value)}
-                  className="w-[140px]"
-                  aria-label="Period from"
-                />
-                <Input
-                  type="date"
-                  value={dateTo}
-                  onChange={(e) => setDateTo(e.target.value)}
-                  className="w-[140px]"
-                  aria-label="Period to"
-                />
-              </>
-            )}
+              onRangeChange={(start, end) => {
+                setDatePreset('custom')
+                setDateFrom(start)
+                setDateTo(end)
+              }}
+            />
             {/* Held at no value, so it stays an "Export" button and choosing the
                 same format twice exports twice. */}
             {canExport && (

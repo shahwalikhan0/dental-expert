@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { requirePermission } from '@/lib/api-helpers'
 import { prisma } from '@/lib/prisma'
 import { knownErrorResponse } from '@/lib/api-errors'
-import { AUDIT_ACTIONS, recordAudit, requestContext } from '@/lib/audit'
+import { AUDIT_ACTIONS, diffValues, recordAudit, requestContext } from '@/lib/audit'
+import { holderCan } from '@/lib/rbac'
+import { checkPrescriptionWrite, prescriptionLineSummary } from '@/lib/prescription-write'
 
 // GET — single prescription with medications
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -95,6 +97,147 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return (
       knownErrorResponse(err) ??
       NextResponse.json({ error: 'Failed to fetch prescription' }, { status: 500 })
+    )
+  }
+}
+
+/** What the audit trail compares before and after an edit. */
+function auditable(rx: {
+  doctorId: string
+  templateId: string | null
+  treatmentId: string | null
+  toothNumbers: string | null
+  diagnosis: string | null
+  notes: string | null
+  validUntil: Date | null
+  medications: Parameters<typeof prescriptionLineSummary>[0][]
+}): Record<string, unknown> {
+  return {
+    doctorId: rx.doctorId,
+    templateId: rx.templateId,
+    treatmentId: rx.treatmentId,
+    toothNumbers: rx.toothNumbers,
+    diagnosis: rx.diagnosis,
+    notes: rx.notes,
+    validUntil: rx.validUntil ? rx.validUntil.toISOString().slice(0, 10) : null,
+    medications: rx.medications.map(prescriptionLineSummary).join('; '),
+  }
+}
+
+// PUT — correct a prescription
+//
+// The same permission as writing one, and the same checks
+// (lib/prescription-write.ts): correcting a prescription is prescribing again.
+// Its medicines are replaced rather than patched — they are copies made at
+// issue, never links to the catalogue, so the edited list is copied the same
+// way — and the audit entry keeps what it said before.
+export async function PUT(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { error, hospitalId, user } = await requirePermission('clinical:write')
+  if (error || !hospitalId || !user) {
+    return error || NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  // `clinical:sign`, as for POST: a dental assistant writes clinical records
+  // but does not prescribe, so they do not rewrite a prescription either.
+  if (!holderCan({ role: user.role, clinicalRole: user.clinicalRole }, 'clinical:sign')) {
+    await recordAudit({
+      hospitalId,
+      userId: user.id,
+      action: AUDIT_ACTIONS.ACCESS_DENIED,
+      entityType: 'Permission',
+      entityId: 'clinical:sign',
+      newValues: { permission: 'clinical:sign', role: user.role, attempted: 'prescription edit' },
+      ...requestContext(request.headers),
+    })
+    return NextResponse.json(
+      { error: 'Only a dentist, the clinic manager or an administrator can edit a prescription.' },
+      { status: 403 }
+    )
+  }
+
+  try {
+    const { id } = await params
+    let body: any
+    try {
+      body = await request.json()
+    } catch {
+      return NextResponse.json({ error: 'The request was not valid JSON.' }, { status: 400 })
+    }
+
+    const existing = await prisma.prescription.findFirst({
+      where: { id, hospitalId },
+      include: { medications: { orderBy: { createdAt: 'asc' } } },
+    })
+    if (!existing) {
+      return NextResponse.json({ error: 'Prescription not found' }, { status: 404 })
+    }
+
+    // The patient is what the prescription is; moving it to somebody else
+    // would leave the first patient's history without a record of what they
+    // were given. The wrong patient is a prescription to delete and rewrite.
+    if (body?.patientId !== undefined && body.patientId !== existing.patientId) {
+      return NextResponse.json(
+        {
+          error:
+            'A prescription cannot be moved to another patient. Delete it and write a new one for the right patient.',
+        },
+        { status: 400 }
+      )
+    }
+
+    const checked = await checkPrescriptionWrite(body, {
+      hospitalId,
+      patientId: existing.patientId,
+      userId: user.id,
+      editing: {
+        doctorId: existing.doctorId,
+        templateId: existing.templateId,
+        medicationIds: existing.medications
+          .map((m) => m.medicationId)
+          .filter((m): m is string => !!m),
+      },
+    })
+    if (!checked.ok) return checked.response
+    const { medications, ...fields } = checked.data
+
+    // The old rows go and the new ones are written together, so a failure
+    // part-way never leaves a prescription with no medicines, or with both.
+    const prescription = await prisma.$transaction(async (tx) => {
+      await tx.prescriptionMedication.deleteMany({ where: { prescriptionId: id } })
+      return tx.prescription.update({
+        where: { id, hospitalId },
+        data: { ...fields, medications: { create: medications } },
+        include: {
+          patient: { select: { patientId: true, firstName: true, lastName: true } },
+          doctor: { select: { firstName: true, lastName: true } },
+          template: { select: { id: true, name: true } },
+          treatment: { select: { id: true, treatmentNo: true } },
+          medications: true,
+        },
+      })
+    })
+
+    const change = diffValues(auditable(existing), auditable({ ...fields, medications }))
+    if (change.changed.length > 0) {
+      await recordAudit({
+        hospitalId,
+        userId: user.id,
+        action: AUDIT_ACTIONS.PRESCRIPTION_UPDATED,
+        entityType: 'Prescription',
+        entityId: id,
+        oldValues: { prescriptionNo: existing.prescriptionNo, ...change.before },
+        newValues: { prescriptionNo: existing.prescriptionNo, ...change.after },
+        ...requestContext(request.headers),
+      })
+    }
+
+    return NextResponse.json({ success: true, data: prescription })
+  } catch (err: any) {
+    console.error('Error updating prescription:', err)
+    // Never `err.message`: it carries Prisma's query and the server's paths.
+    return (
+      knownErrorResponse(err) ??
+      NextResponse.json({ error: 'Failed to update prescription' }, { status: 500 })
     )
   }
 }

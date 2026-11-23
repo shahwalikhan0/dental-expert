@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs'
 import { wallClockIn } from '@/lib/appointment-time'
 import { ROLE_LABELS } from '@/lib/rbac'
 import {
-  LATES_PER_ABSENCE,
+  LATE_RULE_NOTE,
   STATUS_CODE,
   STATUS_LABEL,
   blankCode,
@@ -53,13 +53,15 @@ function rateOf(summary: AttendanceSummary): string {
   return summary.rate === null ? '' : `${summary.rate}%`
 }
 
+/**
+ * The totals at the end of each row, with the lateness rule applied as on
+ * screen (`applyLateRule`). The headings state the rule, so a spreadsheet read
+ * on its own still explains why a row of L's totals fewer lates than it shows.
+ */
 const TOTAL_HEADINGS = [
   'Present',
-  'Late',
-  'Absent',
-  // Heading states the rule, so a spreadsheet read on its own still explains
-  // why this column is bigger than the one before it.
-  `Total absent (${LATES_PER_ABSENCE} lates = 1)`,
+  `Late (${LATE_RULE_NOTE})`,
+  'Absent (incl. lates)',
   'Off',
   'Not marked',
   'Attendance',
@@ -70,7 +72,6 @@ function totals(summary: AttendanceSummary): (string | number)[] {
     summary.present,
     summary.late,
     summary.absent,
-    summary.totalAbsent,
     summary.off,
     summary.unmarked,
     rateOf(summary),
@@ -160,7 +161,7 @@ function markedAtIn(markedAt: string | null, timezone: string): string {
   return `${clock.scheduledDate} ${clock.scheduledTime}`
 }
 
-const LEGEND = `P present · L late (every ${LATES_PER_ABSENCE} count as 1 absent) · A absent · Off clinic closed · — before joining · blank not yet marked`
+const LEGEND = `P present · L late (in the totals, ${LATE_RULE_NOTE}) · A absent · Off clinic closed · — before joining · blank not yet marked`
 
 function statusWords(day: RegisterCell): string {
   if (day.state === 'MARKED' && day.status) return STATUS_LABEL[day.status]

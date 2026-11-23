@@ -11,6 +11,7 @@ import { ListToolbar } from '@/components/ui/list-toolbar'
 import { SearchInput } from '@/components/ui/search-input'
 import { FilterSelect, filterValueLabel } from '@/components/ui/filter-select'
 import { ExportMenu } from '@/components/ui/export-menu'
+import { RangeControls } from '@/components/attendance/range-controls'
 import { Activity, UserCog, FileText, CreditCard, Calendar } from 'lucide-react'
 import { Table, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { AUDIT_GROUPS, auditEntityLabel, auditLabel, auditTone } from '@/lib/audit-labels'
@@ -106,13 +107,15 @@ export default function AuditLogPage() {
   const [loading, setLoading] = useState(true)
   const [failed, setFailed] = useState(false)
   const [total, setTotal] = useState(0)
+  /** The days the route showed — the month so far until somebody picks a range. */
+  const [shown, setShown] = useState({ from: '', to: '', today: '' })
 
   /**
    * Search, filters and page in the address bar. The audit route reads its
    * search as `q`, the one list that does not call it `search`.
    */
   const list = useListParams({
-    defaults: { action: 'all', entity: 'all' },
+    defaults: { action: 'all', entity: 'all', from: '', to: '' },
     searchKey: 'q',
   })
   // What the route is asked, as a string, so the fetch runs once per question.
@@ -138,6 +141,7 @@ export default function AuditLogPage() {
       setLogs(data.data)
       setTotal(data.pagination.total)
       setEntityTypes(data.entityTypes ?? [])
+      setShown({ from: data.from, to: data.to, today: data.today })
     } catch {
       // Said in the grid, with a retry, rather than as an empty list.
       if (requestId === latestRequest.current) setFailed(true)
@@ -183,8 +187,15 @@ export default function AuditLogPage() {
     <div className="space-y-6">
       <PageHeader
         title="Audit log"
-        description={`${total.toLocaleString()} total events`}
+        description={`${total.toLocaleString()} events in this period`}
         actions={<ExportMenu filename={`audit-log-${isoDay(new Date())}`} getData={exportRows} />}
+      />
+
+      <RangeControls
+        from={list.filters.from || shown.from}
+        to={list.filters.to || shown.to}
+        today={shown.today}
+        onChange={(start, end) => list.setFilters({ from: start, to: end })}
       />
 
       <ListToolbar
@@ -216,7 +227,11 @@ export default function AuditLogPage() {
         }
         active={{
           noun: 'log entries',
-          onClearAll: list.clear,
+          // The range is not a filter to clear: there is always one.
+          onClearAll: () => {
+            list.setSearch('')
+            list.setFilters({ action: 'all', entity: 'all' })
+          },
           filters: [
             { label: 'Search', value: list.query, onClear: () => list.setSearch('') },
             {
@@ -262,7 +277,7 @@ export default function AuditLogPage() {
               emptyDescription={
                 list.isFiltered
                   ? 'No activity matches these filters.'
-                  : 'Nothing has been recorded yet.'
+                  : 'Nothing was recorded in this period.'
               }
               emptyActionLabel={list.isFiltered ? 'Clear the filters' : undefined}
               onEmptyAction={list.isFiltered ? list.clear : undefined}

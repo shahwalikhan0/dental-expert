@@ -42,7 +42,7 @@ import {
   priceShortfall,
   type FormLine,
 } from '@/lib/invoice-form'
-import { round2 } from '@/lib/till'
+import { round2 } from '@/lib/money'
 
 interface Patient {
   id: string

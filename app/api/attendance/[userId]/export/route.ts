@@ -33,7 +33,7 @@ export async function GET(
     const format = search.get('format') === 'csv' ? 'csv' : 'xlsx'
 
     const today = localDay(new Date(), await clinicTimezone(prisma, hospitalId))
-    const range = parseRange(search.get('from'), search.get('to'), today, 'week')
+    const range = parseRange(search.get('from'), search.get('to'), today)
     if ('error' in range) return NextResponse.json({ error: range.error }, { status: 400 })
 
     const [record, hospital] = await Promise.all([
