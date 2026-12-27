@@ -77,6 +77,7 @@ import { usePrint } from '@/hooks/use-print'
 import { PrintDocument } from '@/components/print/print-document'
 import { PrintButton } from '@/components/print/print-button'
 import { InvoicePrint } from '@/components/print/templates/invoice-print'
+import { formatPhone } from '@/lib/utils'
 
 interface Invoice {
   id: string
@@ -1002,12 +1003,12 @@ export default function InvoiceDetailPage({ params }: { params: Promise<{ id: st
                 {invoice.patient.guarantor ? (
                   invoice.patient.guarantor.phone && (
                     <InfoItem label="Phone" icon={Phone}>
-                      {invoice.patient.guarantor.phone}
+                      {formatPhone(invoice.patient.guarantor.phone)}
                     </InfoItem>
                   )
                 ) : (
                   <InfoItem label="Phone" icon={Phone}>
-                    {invoice.patient.phone}
+                    {formatPhone(invoice.patient.phone)}
                   </InfoItem>
                 )}
                 {!invoice.patient.guarantor && invoice.patient.email && (

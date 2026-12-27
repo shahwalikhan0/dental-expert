@@ -49,6 +49,7 @@ import { toastError } from '@/lib/toast-utils'
 import { DEFAULT_TIMEZONE, localDay } from '@/lib/appointment-time'
 import { invoiceDueState } from '@/lib/invoice-figures'
 import { useCan } from '@/hooks/use-can'
+import { formatPhone } from '@/lib/utils'
 
 interface Invoice {
   id: string
@@ -322,7 +323,7 @@ export default function InvoicesPage() {
                           </div>
                           <div className="flex items-center gap-1 text-sm text-muted-foreground">
                             <Phone className="h-3 w-3" />
-                            {invoice.patient.phone}
+                            {formatPhone(invoice.patient.phone)}
                           </div>
                         </div>
                       </div>

@@ -21,6 +21,7 @@ import {
   Maximize,
   Minimize,
 } from 'lucide-react'
+import { formatPhone } from '@/lib/utils'
 
 interface PatientInfo {
   id: string
@@ -234,7 +235,9 @@ export default function VideoRoom({
                   </span>
                   <span className="text-muted-foreground ml-2">({patient.patientId})</span>
                 </div>
-                {patient.phone && <div className="text-muted-foreground">{patient.phone}</div>}
+                {patient.phone && (
+                  <div className="text-muted-foreground">{formatPhone(patient.phone)}</div>
+                )}
                 {patient.gender && (
                   <div className="text-muted-foreground capitalize">
                     {patient.gender.toLowerCase()}

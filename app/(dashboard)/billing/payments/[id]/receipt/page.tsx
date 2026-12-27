@@ -190,7 +190,7 @@ export default function PaymentReceiptPage() {
                 {patient && (
                   <span className="block text-xs font-normal text-muted-foreground">
                     {patient.patientId}
-                    {patient.phone ? ` · ${patient.phone}` : ''}
+                    {patient.phone ? ` · ${formatPhone(patient.phone)}` : ''}
                   </span>
                 )}
               </InfoItem>

@@ -445,8 +445,7 @@ export default function ReportsPage() {
                         <p className="text-xs text-muted-foreground">
                           {patientAnalytics
                             ? formatPercentage(
-                                (patientAnalytics.newPatients / patientAnalytics.totalPatients) *
-                                  100
+                                share(patientAnalytics.newPatients, patientAnalytics.totalPatients)
                               )
                             : '0%'}{' '}
                           of total
@@ -472,9 +471,10 @@ export default function ReportsPage() {
                         <p className="text-xs text-muted-foreground">
                           {patientAnalytics
                             ? formatPercentage(
-                                (patientAnalytics.returningPatients /
-                                  patientAnalytics.totalPatients) *
-                                  100
+                                share(
+                                  patientAnalytics.returningPatients,
+                                  patientAnalytics.totalPatients
+                                )
                               )
                             : '0%'}{' '}
                           of total

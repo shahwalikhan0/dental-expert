@@ -193,7 +193,7 @@ export default function PatientStatementPage() {
                 {[patient.address, patient.city].filter(Boolean).join(', ')}
               </p>
             )}
-            <p className="text-sm text-muted-foreground">{patient.phone}</p>
+            <p className="text-sm text-muted-foreground">{formatPhone(patient.phone)}</p>
           </div>
 
           {data.scope === 'family' && data.family && data.family.members.length > 1 && (

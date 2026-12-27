@@ -972,7 +972,7 @@ export function PrescriptionForm({ existing }: { existing?: PrescriptionToEdit }
                     <SelectItem key={doctor.id} value={doctor.id}>
                       {prescriberName(doctor)}
                       {doctor.former
-                        ? ' (no longer an active dentist)'
+                        ? ' (not an active dentist)'
                         : doctor.specialization
                           ? ` - ${doctor.specialization}`
                           : ''}
